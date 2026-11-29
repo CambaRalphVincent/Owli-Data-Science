@@ -18,7 +18,7 @@ class DeckRepository {
     String? scopedUserId,
   }) : _db = firestore ?? FirebaseFirestore.instance,
        _auth = auth ?? FirebaseAuth.instance,
-       _scopedUserId = scopedUserId;
+       _scopedUserId = scopedUserId?.trim();
 
   static const _serverOnly = GetOptions(source: Source.server);
   static const maxSessionResults = 10;
