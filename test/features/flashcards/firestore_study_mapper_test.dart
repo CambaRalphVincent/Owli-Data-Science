@@ -125,6 +125,33 @@ void main() {
       }
     });
 
+    test('Maps and validates the deck deletion state', () {
+      final data = deckData()
+        ..['deleting'] = true;
+
+      final deck = FirestoreStudyMapper.deckFromMap(
+        id: 'deck_001',
+        data: data,
+      );
+
+      expect(deck.isDeleting, isTrue);
+
+      expect(
+        FirestoreStudyMapper.deckToMap(deck)['deleting'],
+        isTrue,
+      );
+
+      data['deleting'] = 'invalid';
+
+      expect(
+        () => FirestoreStudyMapper.deckFromMap(
+          id: 'deck_001',
+          data: data,
+        ),
+        throwsFormatException,
+      );
+    });
+
     // TEST 6
     test('Deck round-trip preserves document fields', () {
       final original = deckData();
@@ -385,5 +412,32 @@ void main() {
         );
       }
     });
+    
+    test('Maps and validates the deck deletion state', () {
+      final data = deckData()
+        ..['deleting'] = true;
+
+      final deck = FirestoreStudyMapper.deckFromMap(
+        id: 'deck_001',
+        data: data,
+      );
+
+      expect(deck.isDeleting, isTrue);
+
+      expect(
+        FirestoreStudyMapper.deckToMap(deck)['deleting'],
+        isTrue,
+      );
+
+      data['deleting'] = 'invalid';
+
+      expect(
+        () => FirestoreStudyMapper.deckFromMap(
+          id: 'deck_001',
+          data: data,
+        ),
+        throwsFormatException,
+      );
+    });    
   });
 }

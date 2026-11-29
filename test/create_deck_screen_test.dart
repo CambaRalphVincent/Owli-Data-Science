@@ -15,6 +15,14 @@ class _FakeDeckRepository implements DeckRepository {
   }) async {}
 
   @override
+  dynamic noSuchMethod(Invocation invocation) {
+    throw UnsupportedError(
+      'Unexpected repository call: '
+      '${invocation.memberName}',
+    );
+  }
+  
+  @override
   Future<void> deleteDeck(String deckId) async {}
 
   @override

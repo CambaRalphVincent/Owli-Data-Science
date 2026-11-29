@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -10,11 +10,7 @@ import 'note_editor_screen.dart';
 /// Notes tab wireframe (`owli-1-notes-list`): header, search row, subject filter
 /// chips, and note cards, wired to local UI state until Firestore CRUD lands.
 class NotesScreen extends StatefulWidget {
-  const NotesScreen({
-    super.key,
-    this.initialSubjects,
-    this.initialNotes,
-  });
+  const NotesScreen({super.key, this.initialSubjects, this.initialNotes});
 
   final List<SubjectItem>? initialSubjects;
   final List<NoteItem>? initialNotes;
@@ -51,24 +47,21 @@ class _NotesScreenState extends State<NotesScreen> {
         id: 'note-1',
         subjectId: 'automata',
         title: 'DFA Introduction',
-        body:
-            'A DFA reads input one symbol at a time and moves between states using a transition function.',
+        body: 'A DFA reads input one symbol at a time and moves between states using a transition function.',
         updatedAt: twoHoursAgo,
       ),
       NoteItem(
         id: 'note-2',
         subjectId: 'automata',
         title: 'NFA and e-NFA',
-        body:
-            'NFAs allow several transitions per symbol, and e-NFAs can also move without reading input.',
+        body: 'NFAs allow several transitions per symbol, and e-NFAs can also move without reading input.',
         updatedAt: twoHoursAgo,
       ),
       NoteItem(
         id: 'note-3',
         subjectId: 'math',
         title: 'Linear Algebra Basics',
-        body:
-            'Vectors, matrices, and linear transformations: the basics for solving systems of equations.',
+        body: 'Vectors, matrices, and linear transformations: the basics for solving systems of equations.',
         updatedAt: twoHoursAgo,
       ),
     ];
@@ -100,11 +93,7 @@ class _NotesScreenState extends State<NotesScreen> {
     setState(() {
       final String id = 'subject-${_nextId++}';
       _subjects.add(
-        SubjectItem(
-          id: id,
-          name: draft.name,
-          colorIndex: draft.colorIndex,
-        ),
+        SubjectItem(id: id, name: draft.name, colorIndex: draft.colorIndex),
       );
       _selectedSubjectId = id;
     });
@@ -148,10 +137,8 @@ class _NotesScreenState extends State<NotesScreen> {
     final NoteEditorResult? result = await Navigator.of(context)
         .push<NoteEditorResult>(
           MaterialPageRoute<NoteEditorResult>(
-            builder: (_) => NoteEditorScreen(
-              subjects: _subjects,
-              initialNote: note,
-            ),
+            builder: (_) =>
+                NoteEditorScreen(subjects: _subjects, initialNote: note),
           ),
         );
 
@@ -202,13 +189,6 @@ class _NotesScreenState extends State<NotesScreen> {
       _notes.removeWhere((NoteItem item) => item.id == note.id);
     });
   }
-import '../../../../core/theme/app_spacing.dart';
-
-/// Notes tab wireframe: header, search row, subject filter chips, and note cards.
-///
-/// TODO(data): wire subject chips and note list to Firestore CRUD streams.
-class NotesScreen extends StatelessWidget {
-  const NotesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -284,21 +264,6 @@ class NotesScreen extends StatelessWidget {
                 FilledButton.tonal(
                   onPressed: _openNewNote,
                   child: const Text('+ New Note'),
-            const Row(
-              children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    readOnly: true,
-                    decoration: InputDecoration(
-                      hintText: 'Search notes',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                  ),
-                ),
-                SizedBox(width: AppSpacing.sm),
-                FilledButton.tonal(
-                  onPressed: null,
-                  child: Text('+ New Note'),
                 ),
               ],
             ),
@@ -342,18 +307,6 @@ class NotesScreen extends StatelessWidget {
                     avatar: const Icon(Icons.add, size: 16),
                     label: const Text('Subject'),
                     onPressed: _openNewSubjectDialog,
-            // Subject filter chips: "All Subjects", then one per subject.
-            // TODO(data): build chips from the user's subjects.
-            const SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  Chip(label: Text('All Subjects')),
-                  SizedBox(width: AppSpacing.sm),
-                  ActionChip(
-                    avatar: Icon(Icons.add, size: 16),
-                    label: Text('Subject'),
-                    onPressed: null,
                   ),
                 ],
               ),
@@ -453,28 +406,6 @@ class NotesScreen extends StatelessWidget {
               ],
             ),
           ),
-            // TODO(data): note cards stream; empty/loading/error states ready.
-            Card(
-              child: Padding(
-                padding: AppSpacing.cardPadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Chip(label: Text('Subject')),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text('Note title', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Your note preview shows here.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
