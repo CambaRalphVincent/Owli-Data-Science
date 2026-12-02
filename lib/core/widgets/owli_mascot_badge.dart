@@ -43,7 +43,6 @@ class OwliMascotBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double whiteRing = showWhiteBorder ? 4.0 : 0.0;
-    final double coreSize = size - (whiteRing * 2);
 
     final Widget badgeCore = Container(
       width: size,
@@ -65,20 +64,12 @@ class OwliMascotBadge extends StatelessWidget {
           shape: BoxShape.circle,
           color: const Color(0xFF5B4A96),
           border: showWhiteBorder
-              ? Border.all(color: AppColors.primaryPurpleLight, width: 2.2)
+              ? Border.all(color: AppColors.primaryPurpleLight, width: 2.0)
               : null,
         ),
-        padding: EdgeInsets.all(coreSize * 0.065),
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color(0xFFA084E8),
-              width: coreSize * 0.045,
-            ),
-          ),
-          padding: EdgeInsets.all(coreSize * 0.03),
-          child: ClipOval(
+        child: ClipOval(
+          child: Transform.scale(
+            scale: 1.24,
             child: Image.asset(
               assetPath,
               fit: BoxFit.cover,
@@ -87,7 +78,10 @@ class OwliMascotBadge extends StatelessWidget {
                 Object error,
                 StackTrace? stackTrace,
               ) {
-                return const _OwliFallbackEmblem();
+                return Transform.scale(
+                  scale: 1 / 1.24,
+                  child: const _OwliFallbackEmblem(),
+                );
               },
             ),
           ),

@@ -23,6 +23,7 @@ class NotesScreen extends StatefulWidget {
 
 class NotesScreenState extends State<NotesScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   late final List<SubjectItem> _subjects = List<SubjectItem>.of(
     widget.initialSubjects ?? _defaultSubjects(),
@@ -75,6 +76,7 @@ class NotesScreenState extends State<NotesScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -262,10 +264,15 @@ class NotesScreenState extends State<NotesScreen> {
     return CosmicBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
+          top: true,
           bottom: false,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+            controller: _scrollController,
+            primary: false,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 116),
             children: <Widget>[
               const _NotesHeader(),
               const SizedBox(height: 16),
@@ -627,16 +634,16 @@ class _NotesHeader extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         SizedBox(
-          width: 122,
-          height: 106,
+          width: 126,
+          height: 112,
           child: Stack(
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: const <Widget>[
               OwliMascotBadge.header(),
               Positioned(
-                left: -14,
-                top: 10,
+                left: -12,
+                top: 8,
                 child: _NotesHeaderPill(
                   label: 'Keep it up!',
                   dotColor: AppColors.goldAccent,
@@ -644,7 +651,7 @@ class _NotesHeader extends StatelessWidget {
                 ),
               ),
               Positioned(
-                right: -6,
+                right: -2,
                 bottom: 4,
                 child: _NotesHeaderPill(
                   label: 'Time to study',

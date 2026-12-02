@@ -1,6 +1,8 @@
 ﻿import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:owli/core/navigation/app_shell.dart';
 import 'package:owli/core/theme/app_theme.dart';
+import 'package:owli/core/widgets/owli_mascot_badge.dart';
 import 'package:owli/features/notes/domain/models/note_item.dart';
 import 'package:owli/features/notes/presentation/screens/notes_screen.dart';
 
@@ -142,4 +144,61 @@ void main() {
 
     expect(find.text('DFA State Machines'), findsNothing);
   });
+
+  testWidgets(
+    'NotesScreen header and mascot stay unclipped below status bar in AppShell',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 915));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(412, 915),
+              padding: EdgeInsets.only(top: 48, bottom: 24),
+            ),
+            child: AppShell(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Notes tab and verify title, mascot, and pills are below 48px status bar.
+      await tester.tap(find.text('Notes').last);
+      await tester.pumpAndSettle();
+
+      final Rect titleRect = tester.getRect(find.text('Your Little\nLibrary'));
+      final Rect mascotRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(NotesScreen),
+              matching: find.byType(OwliMascotBadge),
+            )
+            .first,
+      );
+      final Rect keepItUpRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(NotesScreen),
+              matching: find.text('Keep it up!'),
+            )
+            .first,
+      );
+      final Rect timeToStudyRect = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(NotesScreen),
+              matching: find.text('Time to study'),
+            )
+            .first,
+      );
+
+      expect(titleRect.top, greaterThanOrEqualTo(48));
+      expect(mascotRect.top, greaterThanOrEqualTo(48));
+      expect(keepItUpRect.top, greaterThanOrEqualTo(48));
+      expect(timeToStudyRect.top, greaterThanOrEqualTo(48));
+    },
+  );
 }

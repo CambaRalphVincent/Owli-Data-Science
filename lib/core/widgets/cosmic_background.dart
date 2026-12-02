@@ -132,7 +132,7 @@ class _CosmicSkyPainter extends CustomPainter {
     canvas.drawCircle(bottomGlowCenter, size.width * 0.55, bottomGlow);
 
     if (showConstellations) {
-      _drawConstellation(canvas, size, _topConstellation, 0.42);
+      _drawConstellation(canvas, size, _topConstellation, 0.22);
       _drawConstellation(canvas, size, _bottomConstellation, 0.30);
     }
 
@@ -177,7 +177,7 @@ class _CosmicSkyPainter extends CustomPainter {
     }
 
     final Paint dotPaint = Paint()
-      ..color = Colors.white.withValues(alpha: (lineAlpha + 0.42).clamp(0, 1));
+      ..color = Colors.white.withValues(alpha: (lineAlpha + 0.28).clamp(0, 1));
     for (final Offset point in points) {
       canvas.drawCircle(point, 2.3, dotPaint);
     }
