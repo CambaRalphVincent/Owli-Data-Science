@@ -176,7 +176,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(QuickActionsSheet), findsOneWidget);
-        expect(find.byType(OwliMascotBadge), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(QuickActionsSheet),
+            matching: find.byType(OwliMascotBadge),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Quick Actions'), findsOneWidget);
         expect(find.text('Instant Shortcuts'), findsOneWidget);
         expect(find.byKey(const ValueKey('quick_actions_close_button')),
