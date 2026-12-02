@@ -176,8 +176,9 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
                   children: <Widget>[
                     Padding(
                       padding: const EdgeInsets.only(top: _badgeOverlap),
-                      child: Container(
-                        width: double.infinity,
+                      child: CosmicModalEntrance(
+                        child: Container(
+                          width: double.infinity,
                         decoration: BoxDecoration(
                           color: AppColors.cardSurface,
                           borderRadius: BorderRadius.circular(
@@ -534,6 +535,7 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
                             ),
                           ),
                         ),
+                      ),
                       ),
                     ),
                     const OwliMascotBadge.modal(),

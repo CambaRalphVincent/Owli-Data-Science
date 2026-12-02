@@ -103,12 +103,14 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 18),
 
               // Continue Studying hero card with layered lavender back-plate.
-              CosmicCard(
-                showBackPlate: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 20,
-                ),
+              CosmicEntrance(
+                index: 0,
+                child: CosmicCard(
+                  showBackPlate: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 20,
+                  ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -172,6 +174,7 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              ),
               const SizedBox(height: 22),
 
               // Jump back in header + 2 side-by-side straight white note cards.
@@ -211,45 +214,54 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               if (visibleNotes.isEmpty)
-                CosmicCard(
-                  showBackPlate: false,
-                  padding: const EdgeInsets.all(20),
-                  onTap: onViewAllNotes,
-                  child: const Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.description_outlined,
-                        color: AppColors.primaryPurple,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'No notes yet. Tap View All to write your first note.',
-                          style: TextStyle(
-                            color: AppColors.mutedPlum,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
+                CosmicEntrance(
+                  index: 1,
+                  child: CosmicCard(
+                    showBackPlate: false,
+                    padding: const EdgeInsets.all(20),
+                    onTap: onViewAllNotes,
+                    child: const Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.description_outlined,
+                          color: AppColors.primaryPurple,
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'No notes yet. Tap View All to write your first note.',
+                            style: TextStyle(
+                              color: AppColors.mutedPlum,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 )
               else
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: _RecentNoteTile(
-                        note: visibleNotes.first,
-                        onTap: onViewAllNotes,
+                      child: CosmicEntrance(
+                        index: 1,
+                        child: _RecentNoteTile(
+                          note: visibleNotes.first,
+                          onTap: onViewAllNotes,
+                        ),
                       ),
                     ),
                     if (visibleNotes.length > 1) ...<Widget>[
                       const SizedBox(width: 12),
                       Expanded(
-                        child: _RecentNoteTile(
-                          note: visibleNotes[1],
-                          onTap: onViewAllNotes,
+                        child: CosmicEntrance(
+                          index: 2,
+                          child: _RecentNoteTile(
+                            note: visibleNotes[1],
+                            onTap: onViewAllNotes,
+                          ),
                         ),
                       ),
                     ],
@@ -258,9 +270,11 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 22),
 
               // Your Progress so far card.
-              CosmicCard(
-                showBackPlate: false,
-                padding: const EdgeInsets.all(20),
+              CosmicEntrance(
+                index: 3,
+                child: CosmicCard(
+                  showBackPlate: false,
+                  padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -324,6 +338,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
               ),
             ],
           ),
@@ -584,41 +599,53 @@ class _SegmentedMasteryRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          CustomPaint(
-            size: Size.square(size),
-            painter: _MasteryRingPainter(progress: percent / 100.0),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
+    final double targetPercent = percent.clamp(0, 100).toDouble();
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: targetPercent),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (BuildContext context, double animatedPercent, Widget? _) {
+        final double progress = (animatedPercent / 100.0).clamp(0.0, 1.0);
+        final int displayedPercent = animatedPercent.round().clamp(0, 100);
+
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
             children: <Widget>[
-              Text(
-                '$percent%',
-                style: const TextStyle(
-                  color: AppColors.deepPlum,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
-                ),
+              CustomPaint(
+                size: Size.square(size),
+                painter: _MasteryRingPainter(progress: progress),
               ),
-              const SizedBox(height: 2),
-              const Text(
-                'mastered',
-                style: TextStyle(
-                  color: AppColors.mutedPlum,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    '$displayedPercent%',
+                    style: const TextStyle(
+                      color: AppColors.deepPlum,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'mastered',
+                    style: TextStyle(
+                      color: AppColors.mutedPlum,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

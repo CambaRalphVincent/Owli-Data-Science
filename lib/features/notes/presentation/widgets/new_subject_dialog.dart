@@ -2,6 +2,7 @@
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/cosmic_motion.dart';
 import '../../../../core/widgets/owli_mascot_badge.dart';
 
 class SubjectDraft {
@@ -64,8 +65,9 @@ class _NewSubjectDialogState extends State<NewSubjectDialog> {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.only(top: _badgeOverlap),
-              child: Container(
-                width: double.infinity,
+              child: CosmicModalEntrance(
+                child: Container(
+                  width: double.infinity,
                 decoration: BoxDecoration(
                   color: AppColors.cardSurface,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
@@ -311,6 +313,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog> {
                     ),
                   ),
                 ),
+              ),
               ),
             ),
             const OwliMascotBadge.modal(),

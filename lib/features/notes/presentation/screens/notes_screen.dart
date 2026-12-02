@@ -476,7 +476,10 @@ class NotesScreenState extends State<NotesScreen> {
                   ),
                 )
               else
-                ...filteredNotes.map(_buildNoteCard),
+                ...List<Widget>.generate(
+                  filteredNotes.length,
+                  (int index) => _buildNoteCard(filteredNotes[index], index),
+                ),
             ],
           ),
         ),
@@ -484,7 +487,7 @@ class NotesScreenState extends State<NotesScreen> {
     );
   }
 
-  Widget _buildNoteCard(NoteItem note) {
+  Widget _buildNoteCard(NoteItem note, int index) {
     final SubjectItem? subject = _subjectForId(note.subjectId);
     final Color tagColor = _colorForSubject(subject);
     final bool isWarmGold = tagColor == AppColors.goldAccent;
@@ -499,9 +502,12 @@ class NotesScreenState extends State<NotesScreen> {
                     ? const Color(0xFF0B7285)
                     : AppColors.primaryPurple));
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: CosmicCard(
+    return CosmicEntrance(
+      key: ValueKey<String>('note_entrance_${note.id}'),
+      index: index,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: CosmicCard(
         showBackPlate: false,
         borderRadius: 24,
         padding: const EdgeInsets.fromLTRB(18, 14, 12, 16),
@@ -608,6 +614,7 @@ class NotesScreenState extends State<NotesScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 }

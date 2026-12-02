@@ -358,9 +358,76 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     required Flashcard card,
     required bool isAnswerVisible,
   }) {
+    final ValueKey<String> currentFaceKey = ValueKey<String>(
+      '${card.id}_${isAnswerVisible ? 'back' : 'front'}',
+    );
+    final double flipDirection = isAnswerVisible ? 1.0 : -1.0;
+
+    return KeyedSubtree(
+      key: const ValueKey('study_flashcard'),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        reverseDuration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeInOutCubic,
+        switchOutCurve: Curves.easeInOutCubic,
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          final bool isIncoming = child.key == currentFaceKey;
+
+          return AnimatedBuilder(
+            animation: animation,
+            child: child,
+            builder: (BuildContext context, Widget? faceChild) {
+              final double value = animation.value;
+              // Hide each face past the 90° midpoint so neither side ever
+              // mirrors its text.
+              if (value < 0.5) {
+                return const SizedBox.shrink();
+              }
+
+              final double halfTurnAngle = (1.0 - value) * math.pi;
+              final double signedAngle = isIncoming
+                  ? flipDirection * halfTurnAngle
+                  : -flipDirection * halfTurnAngle;
+
+              final Matrix4 matrix = Matrix4.identity()
+                ..setEntry(3, 2, 0.0012)
+                ..rotateY(signedAngle);
+
+              return Transform(
+                alignment: Alignment.center,
+                transform: matrix,
+                child: faceChild,
+              );
+            },
+          );
+        },
+        layoutBuilder: (Widget? currentChild, List<Widget> previousChildren) {
+          return Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              ...previousChildren,
+              ?currentChild,
+            ],
+          );
+        },
+        child: _buildFlashcardFace(
+          key: currentFaceKey,
+          card: card,
+          isAnswerVisible: isAnswerVisible,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFlashcardFace({
+    required Key key,
+    required Flashcard card,
+    required bool isAnswerVisible,
+  }) {
     final BorderRadius radius = BorderRadius.circular(AppSpacing.radiusCard);
 
     return DecoratedBox(
+      key: key,
       decoration: BoxDecoration(
         borderRadius: radius,
         gradient: isAnswerVisible
@@ -387,11 +454,13 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          key: const ValueKey('study_flashcard'),
           borderRadius: radius,
           onTap: _toggleAnswer,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 350),
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: 350,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 30),
               child: isAnswerVisible
@@ -547,21 +616,8 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: <Widget>[
-        // Celebratory confetti & star accents around OwliMascotBadge(size: 96).
-        SizedBox(
-          height: 158,
-          child: Stack(
-            alignment: Alignment.center,
-            children: const <Widget>[
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(painter: _CelebrationConfettiPainter()),
-                ),
-              ),
-              OwliMascotBadge(size: 96, showOrbits: true),
-            ],
-          ),
-        ),
+        // Celebratory confetti burst & mascot bounce around OwliMascotBadge(size: 96).
+        const _SessionCelebrationBanner(),
         const SizedBox(height: 8),
 
         const Text(
@@ -873,41 +929,53 @@ class _SessionMasteryRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          CustomPaint(
-            size: Size.square(size),
-            painter: _SessionMasteryRingPainter(progress: percent / 100.0),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
+    final double targetPercent = percent.clamp(0, 100).toDouble();
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: targetPercent),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (BuildContext context, double animatedPercent, Widget? _) {
+        final double progress = (animatedPercent / 100.0).clamp(0.0, 1.0);
+        final int displayedPercent = animatedPercent.round().clamp(0, 100);
+
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
             children: <Widget>[
-              Text(
-                '$percent%',
-                style: const TextStyle(
-                  color: AppColors.deepPlum,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
-                ),
+              CustomPaint(
+                size: Size.square(size),
+                painter: _SessionMasteryRingPainter(progress: progress),
               ),
-              const SizedBox(height: 2),
-              const Text(
-                'got it',
-                style: TextStyle(
-                  color: AppColors.mutedPlum,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    '$displayedPercent%',
+                    style: const TextStyle(
+                      color: AppColors.deepPlum,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'got it',
+                    style: TextStyle(
+                      color: AppColors.mutedPlum,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -962,72 +1030,143 @@ class _SessionMasteryRingPainter extends CustomPainter {
   }
 }
 
+class _SessionCelebrationBanner extends StatelessWidget {
+  const _SessionCelebrationBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      child: const OwliMascotBadge(size: 96, showOrbits: true),
+      builder: (BuildContext context, double t, Widget? mascot) {
+        final double bounceT = (t / 0.65).clamp(0.0, 1.0);
+        final double scale = 0.78 + (0.22 * Curves.easeOutBack.transform(bounceT));
+        final double hopT = (t / 0.55).clamp(0.0, 1.0);
+        final double hopOffsetY =
+            -10.0 * math.sin(math.pi * hopT) * (1.0 - (0.25 * hopT));
+
+        return SizedBox(
+          height: 158,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _CelebrationConfettiPainter(progress: t),
+                  ),
+                ),
+              ),
+              Transform.translate(
+                offset: Offset(0, hopOffsetY),
+                child: Transform.scale(
+                  scale: scale,
+                  child: mascot,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _CelebrationConfettiPainter extends CustomPainter {
-  const _CelebrationConfettiPainter();
+  const _CelebrationConfettiPainter({this.progress = 1.0});
+
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final List<({Offset pos, Size rect, Color color})> confetti =
-        <({Offset pos, Size rect, Color color})>[
+    final Offset origin = size.center(Offset.zero);
+    final double t = progress.clamp(0.0, 1.0);
+    final double burstT = Curves.easeOutCubic.transform(t);
+    final double alpha = (t / 0.18).clamp(0.0, 1.0);
+
+    final List<({Offset pos, Size rect, Color color, double tilt})> confetti =
+        <({Offset pos, Size rect, Color color, double tilt})>[
           (
             pos: Offset(size.width * 0.24, size.height * 0.14),
             rect: const Size(7, 15),
             color: AppColors.cosmicAqua,
+            tilt: -0.25,
           ),
           (
             pos: Offset(size.width * 0.08, size.height * 0.45),
             rect: const Size(8, 16),
             color: AppColors.goldAccent,
+            tilt: -0.35,
           ),
           (
             pos: Offset(size.width * 0.07, size.height * 0.72),
             rect: const Size(9, 9),
             color: AppColors.cosmicAqua,
+            tilt: 0.30,
           ),
           (
             pos: Offset(size.width * 0.14, size.height * 0.94),
             rect: const Size(7, 14),
             color: AppColors.orchidPink,
+            tilt: -0.22,
           ),
           (
             pos: Offset(size.width * 0.74, size.height * 0.09),
             rect: const Size(7, 15),
             color: AppColors.goldAccent,
+            tilt: 0.28,
           ),
           (
             pos: Offset(size.width * 0.67, size.height * 0.20),
             rect: const Size(10, 9),
             color: AppColors.orchidPink,
+            tilt: -0.28,
           ),
           (
             pos: Offset(size.width * 0.93, size.height * 0.34),
             rect: const Size(10, 9),
             color: AppColors.goldAccent,
+            tilt: 0.35,
           ),
           (
             pos: Offset(size.width * 0.92, size.height * 0.56),
             rect: const Size(8, 16),
             color: AppColors.orchidPink,
+            tilt: 0.22,
           ),
           (
             pos: Offset(size.width * 0.90, size.height * 0.92),
             rect: const Size(7, 14),
             color: AppColors.cosmicAqua,
+            tilt: -0.30,
           ),
         ];
 
     for (final item in confetti) {
+      final Offset burstPos = Offset.lerp(
+        Offset.lerp(origin, item.pos, 0.22)!,
+        item.pos,
+        burstT,
+      )!;
+      final Offset driftedPos = Offset(burstPos.dx, burstPos.dy + (4.0 * t));
+
+      canvas.save();
+      canvas.translate(driftedPos.dx, driftedPos.dy);
+      canvas.rotate(item.tilt * (1.0 - (0.35 * t)));
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
-            center: item.pos,
+            center: Offset.zero,
             width: item.rect.width,
             height: item.rect.height,
           ),
           const Radius.circular(3.5),
         ),
-        Paint()..color = item.color,
+        Paint()..color = item.color.withValues(alpha: alpha),
       );
+      canvas.restore();
     }
 
     final List<Offset> sparkles = <Offset>[
@@ -1037,9 +1176,15 @@ class _CelebrationConfettiPainter extends CustomPainter {
       Offset(size.width * 0.82, size.height * 0.76),
     ];
 
-    final Paint sparklePaint = Paint()..color = Colors.white;
-    for (final Offset center in sparkles) {
-      const double arm = 6.5;
+    final double arm = 6.5 * (0.35 + (0.65 * burstT));
+    final Paint sparklePaint = Paint()
+      ..color = Colors.white.withValues(alpha: alpha);
+    for (final Offset target in sparkles) {
+      final Offset center = Offset.lerp(
+        Offset.lerp(origin, target, 0.4)!,
+        target,
+        burstT,
+      )!;
       final Path star = Path()
         ..moveTo(center.dx, center.dy - arm)
         ..quadraticBezierTo(center.dx, center.dy, center.dx + arm, center.dy)
@@ -1052,5 +1197,7 @@ class _CelebrationConfettiPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CelebrationConfettiPainter oldDelegate) {
+    return oldDelegate.progress != progress;
+  }
 }

@@ -2,6 +2,7 @@
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/cosmic_motion.dart';
 import '../widgets/owli_mascot_badge.dart';
 
 /// MVP quick-creation destinations offered inside [QuickActionsSheet].
@@ -60,8 +61,9 @@ class QuickActionsSheet extends StatelessWidget {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.only(top: _badgeOverlap),
-              child: Container(
-                width: double.infinity,
+              child: CosmicModalEntrance(
+                child: Container(
+                  width: double.infinity,
                 decoration: BoxDecoration(
                   color: AppColors.cardSurface,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
@@ -166,6 +168,7 @@ class QuickActionsSheet extends StatelessWidget {
                   ),
                 ),
               ),
+              ),
             ),
             const OwliMascotBadge.modal(),
           ],
@@ -175,7 +178,7 @@ class QuickActionsSheet extends StatelessWidget {
   }
 }
 
-class _ShortcutCard extends StatelessWidget {
+class _ShortcutCard extends StatefulWidget {
   const _ShortcutCard({
     super.key,
     required this.label,
@@ -194,45 +197,63 @@ class _ShortcutCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_ShortcutCard> createState() => _ShortcutCardState();
+}
+
+class _ShortcutCardState extends State<_ShortcutCard> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed == pressed) return;
+    setState(() => _isPressed = pressed);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final BorderRadius radius = BorderRadius.circular(AppSpacing.radiusInput);
 
-    return Material(
-      color: backgroundColor,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedScale(
+      scale: _isPressed ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: widget.backgroundColor,
         borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  color: AppColors.cardSurface,
-                  shape: BoxShape.circle,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: _setPressed,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: AppColors.cardSurface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(widget.icon, color: widget.iconColor, size: 21),
                 ),
-                child: Icon(icon, color: iconColor, size: 21),
-              ),
-              const SizedBox(height: 12),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(height: 12),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: widget.textColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

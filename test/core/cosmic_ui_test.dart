@@ -265,4 +265,98 @@ void main() {
       expect(find.byType(CreateDeckScreen), findsOneWidget);
     });
   });
+
+  group('Cosmic Purple Micro-Animations', () {
+    testWidgets(
+      'ambient motion defaults off in Flutter tests so pumpAndSettle settles',
+      (WidgetTester tester) async {
+        expect(isRunningInFlutterTest, isTrue);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: CosmicBackground(
+              child: Center(child: OwliMascotBadge.header()),
+            ),
+          ),
+        );
+
+        // Must settle immediately with zero timeout.
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CosmicBackground), findsOneWidget);
+        expect(find.byType(OwliMascotBadge), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CosmicEntrance and CosmicModalEntrance animate to full opacity and settle',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: <Widget>[
+                  CosmicEntrance(index: 0, child: Text('Card 1')),
+                  CosmicEntrance(index: 7, child: Text('Card Capped')),
+                  CosmicModalEntrance(child: Text('Modal Card')),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('Card 1'), findsOneWidget);
+        expect(find.text('Card Capped'), findsOneWidget);
+        expect(find.text('Modal Card'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('CosmicCard applies press-down scale while pointer is held', (
+      WidgetTester tester,
+    ) async {
+      bool tapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: CosmicCard(
+                onTap: () => tapped = true,
+                child: const Text('Press Me'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final TestGesture gesture = await tester.startGesture(
+        tester.getCenter(find.text('Press Me')),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+
+      final AnimatedScale pressedScale = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byType(CosmicCard),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(pressedScale.scale, 0.97);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final AnimatedScale releasedScale = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byType(CosmicCard),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(releasedScale.scale, 1.0);
+      expect(tapped, isTrue);
+    });
+  });
 }

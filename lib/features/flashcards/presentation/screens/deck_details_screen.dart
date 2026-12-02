@@ -810,9 +810,11 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
         : _gotIt / flashcards.length;
     final int percent = (fraction * 100).round();
 
-    return CosmicCard(
-      showBackPlate: true,
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+    return CosmicEntrance(
+      index: 0,
+      child: CosmicCard(
+        showBackPlate: true,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -1013,6 +1015,7 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -1025,9 +1028,12 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
         ? AppColors.warmCreamForeground
         : AppColors.primaryPurple;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: CosmicCard(
+    return CosmicEntrance(
+      key: ValueKey<String>('flashcard_entrance_${card.id}'),
+      index: index + 1,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: CosmicCard(
         key: ValueKey(card.id),
         showBackPlate: false,
         borderRadius: 24,
@@ -1115,6 +1121,7 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 }

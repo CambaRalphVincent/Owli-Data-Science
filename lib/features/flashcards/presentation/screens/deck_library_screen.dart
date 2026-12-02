@@ -477,8 +477,10 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
         ? '${deck.description} · $cardCount ${cardCount == 1 ? 'card' : 'cards'}'
         : '$cardCount ${cardCount == 1 ? 'card' : 'cards'}';
 
-    return CosmicCard(
-      key: const ValueKey('featured_deck_card'),
+    return CosmicEntrance(
+      index: 0,
+      child: CosmicCard(
+        key: const ValueKey('featured_deck_card'),
       showBackPlate: true,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       onTap: _isBusy ? null : () => _openDeck(deck),
@@ -559,6 +561,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -576,9 +579,12 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
         ? AppColors.warmCreamForeground
         : AppColors.primaryPurple;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: CosmicCard(
+    return CosmicEntrance(
+      key: ValueKey<String>('deck_entrance_${deck.id}'),
+      index: index + 1,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: CosmicCard(
         key: ValueKey('library_deck_${deck.id}'),
         showBackPlate: false,
         borderRadius: 24,
@@ -654,6 +660,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 

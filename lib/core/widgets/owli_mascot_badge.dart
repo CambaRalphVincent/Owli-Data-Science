@@ -1,37 +1,55 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
+import 'cosmic_motion.dart';
 
 /// Circular Owli mascot avatar nested inside concentric purple rings.
 ///
 /// Displays `assets/images/owli_logo.png` when present and renders a graceful
 /// custom-painted Owli fallback matching the brand mascot if the image asset
 /// is not yet bundled.
-class OwliMascotBadge extends StatelessWidget {
+///
+/// - [OwliMascotBadge.header] gently floats vertically (`±3.5px`, `2.8s` sine
+///   wave) on real devices while staying idle in widget tests.
+/// - [OwliMascotBadge.modal] plays a finite `420ms` `Curves.easeOutBack`
+///   spring pop-in when mounted.
+class OwliMascotBadge extends StatefulWidget {
   const OwliMascotBadge({
     super.key,
     this.size = 64,
     this.assetPath = defaultAssetPath,
     this.showWhiteBorder = false,
     this.showOrbits = false,
-  });
+    this.enableAmbientMotion,
+  }) : _animateFloat = false,
+       _animatePopIn = false;
 
-  /// Compact preset tailored for screen headers with subtle cosmic orbit rings.
+  /// Compact preset tailored for screen headers with subtle cosmic orbit rings
+  /// and ambient vertical float on real devices.
   const OwliMascotBadge.header({
     super.key,
     this.assetPath = defaultAssetPath,
     this.showOrbits = true,
+    this.enableAmbientMotion,
   }) : size = 68,
-       showWhiteBorder = false;
+       showWhiteBorder = false,
+       _animateFloat = true,
+       _animatePopIn = false;
 
   /// Elevated preset tailored for overlapping the top edge of bottom sheets
-  /// and modals (e.g. `QuickActionsSheet`, `NewSubjectDialog`).
+  /// and modals (e.g. `QuickActionsSheet`, `NewSubjectDialog`) with a finite
+  /// `420ms` spring pop-in.
   const OwliMascotBadge.modal({
     super.key,
     this.assetPath = defaultAssetPath,
   }) : size = 78,
        showWhiteBorder = true,
-       showOrbits = false;
+       showOrbits = false,
+       enableAmbientMotion = false,
+       _animateFloat = false,
+       _animatePopIn = true;
 
   static const String defaultAssetPath = 'assets/images/owli_logo.png';
 
@@ -40,20 +58,80 @@ class OwliMascotBadge extends StatelessWidget {
   final bool showWhiteBorder;
   final bool showOrbits;
 
+  /// Optional override for ambient floating motion on [OwliMascotBadge.header].
+  /// Defaults to `false` inside widget tests and `true` on real devices.
+  final bool? enableAmbientMotion;
+
+  final bool _animateFloat;
+  final bool _animatePopIn;
+
+  @override
+  State<OwliMascotBadge> createState() => _OwliMascotBadgeState();
+}
+
+class _OwliMascotBadgeState extends State<OwliMascotBadge>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _floatController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncFloatController();
+  }
+
+  @override
+  void didUpdateWidget(covariant OwliMascotBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget._animateFloat != widget._animateFloat ||
+        oldWidget.enableAmbientMotion != widget.enableAmbientMotion) {
+      _syncFloatController();
+    }
+  }
+
+  void _syncFloatController() {
+    final bool shouldFloat =
+        widget._animateFloat &&
+        shouldRunCosmicAmbientMotion(
+          context,
+          enableAmbientMotion: widget.enableAmbientMotion,
+        );
+
+    if (shouldFloat) {
+      _floatController ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2800),
+      );
+      if (!_floatController!.isAnimating) {
+        _floatController!.repeat();
+      }
+    } else if (_floatController != null) {
+      _floatController!.stop();
+      _floatController!.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _floatController?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final double whiteRing = showWhiteBorder ? 4.0 : 0.0;
+    final double whiteRing = widget.showWhiteBorder ? 4.0 : 0.0;
 
     final Widget badgeCore = Container(
-      width: size,
-      height: size,
+      width: widget.size,
+      height: widget.size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: showWhiteBorder ? AppColors.cardSurface : Colors.transparent,
+        color: widget.showWhiteBorder
+            ? AppColors.cardSurface
+            : Colors.transparent,
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.cosmicGradientBottom.withValues(alpha: 0.28),
-            blurRadius: showWhiteBorder ? 18 : 12,
+            blurRadius: widget.showWhiteBorder ? 18 : 12,
             offset: const Offset(0, 6),
           ),
         ],
@@ -63,7 +141,7 @@ class OwliMascotBadge extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: const Color(0xFF5B4A96),
-          border: showWhiteBorder
+          border: widget.showWhiteBorder
               ? Border.all(color: AppColors.primaryPurpleLight, width: 2.0)
               : null,
         ),
@@ -71,7 +149,7 @@ class OwliMascotBadge extends StatelessWidget {
           child: Transform.scale(
             scale: 1.24,
             child: Image.asset(
-              assetPath,
+              widget.assetPath,
               fit: BoxFit.cover,
               errorBuilder: (
                 BuildContext context,
@@ -89,19 +167,12 @@ class OwliMascotBadge extends StatelessWidget {
       ),
     );
 
-    if (!showOrbits) {
-      return Semantics(
-        label: 'Owli mascot',
-        image: true,
-        child: badgeCore,
-      );
-    }
-
-    final double orbitCanvasSize = size * 1.42;
-    return Semantics(
-      label: 'Owli mascot',
-      image: true,
-      child: SizedBox(
+    Widget content;
+    if (!widget.showOrbits) {
+      content = badgeCore;
+    } else {
+      final double orbitCanvasSize = widget.size * 1.42;
+      content = SizedBox(
         width: orbitCanvasSize,
         height: orbitCanvasSize,
         child: Stack(
@@ -115,7 +186,45 @@ class OwliMascotBadge extends StatelessWidget {
             badgeCore,
           ],
         ),
-      ),
+      );
+    }
+
+    if (widget._animatePopIn) {
+      content = TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutBack,
+        child: content,
+        builder: (BuildContext context, double value, Widget? animatedChild) {
+          final double scale = 0.78 + (0.22 * value);
+          final double opacity = (value / 0.55).clamp(0.0, 1.0);
+          return Opacity(
+            opacity: opacity,
+            child: Transform.scale(scale: scale, child: animatedChild),
+          );
+        },
+      );
+    }
+
+    final AnimationController? floatController = _floatController;
+    if (floatController != null && floatController.isAnimating) {
+      content = AnimatedBuilder(
+        animation: floatController,
+        child: content,
+        builder: (BuildContext context, Widget? animatedChild) {
+          final double dy = math.sin(floatController.value * math.pi * 2) * 3.5;
+          return Transform.translate(
+            offset: Offset(0, dy),
+            child: animatedChild,
+          );
+        },
+      );
+    }
+
+    return Semantics(
+      label: 'Owli mascot',
+      image: true,
+      child: content,
     );
   }
 }

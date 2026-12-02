@@ -3,24 +3,81 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
+import 'cosmic_motion.dart';
 
 /// Deep cosmic indigo gradient wrapper (`#3B2378` -> `#2B1760`) accented with
 /// subtle starlight dots, a pale lavender crescent moon, and delicate
 /// constellation lines matching the Owli cosmic mockups.
 ///
+/// On real devices (outside `TestWidgetsFlutterBinding`), sparkle stars softly
+/// twinkle in opacity via a test-safe repeating [AnimationController].
+///
 /// The painted sky layer is wrapped in [IgnorePointer] so touches pass cleanly
 /// through to [child].
-class CosmicBackground extends StatelessWidget {
+class CosmicBackground extends StatefulWidget {
   const CosmicBackground({
     super.key,
     required this.child,
     this.showMoon = true,
     this.showConstellations = true,
+    this.enableAmbientMotion,
   });
 
   final Widget child;
   final bool showMoon;
   final bool showConstellations;
+
+  /// Optional override for ambient star twinkle. Defaults to `false` inside
+  /// Flutter widget tests and `true` on real devices.
+  final bool? enableAmbientMotion;
+
+  @override
+  State<CosmicBackground> createState() => _CosmicBackgroundState();
+}
+
+class _CosmicBackgroundState extends State<CosmicBackground>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _twinkleController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAmbientTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant CosmicBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enableAmbientMotion != widget.enableAmbientMotion) {
+      _syncAmbientTicker();
+    }
+  }
+
+  void _syncAmbientTicker() {
+    final bool shouldAnimate = shouldRunCosmicAmbientMotion(
+      context,
+      enableAmbientMotion: widget.enableAmbientMotion,
+    );
+
+    if (shouldAnimate) {
+      _twinkleController ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 3600),
+      );
+      if (!_twinkleController!.isAnimating) {
+        _twinkleController!.repeat();
+      }
+    } else if (_twinkleController != null) {
+      _twinkleController!.stop();
+      _twinkleController!.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _twinkleController?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,14 +93,15 @@ class CosmicBackground extends StatelessWidget {
               child: RepaintBoundary(
                 child: CustomPaint(
                   painter: _CosmicSkyPainter(
-                    showMoon: showMoon,
-                    showConstellations: showConstellations,
+                    showMoon: widget.showMoon,
+                    showConstellations: widget.showConstellations,
+                    twinkle: _twinkleController,
                   ),
                 ),
               ),
             ),
           ),
-          child,
+          widget.child,
         ],
       ),
     );
@@ -73,10 +131,12 @@ class _CosmicSkyPainter extends CustomPainter {
   const _CosmicSkyPainter({
     required this.showMoon,
     required this.showConstellations,
-  });
+    this.twinkle,
+  }) : super(repaint: twinkle);
 
   final bool showMoon;
   final bool showConstellations;
+  final Animation<double>? twinkle;
 
   // Top-left zig-zag constellation nodes (matching mockups).
   static const List<Offset> _topConstellation = <Offset>[
@@ -136,13 +196,27 @@ class _CosmicSkyPainter extends CustomPainter {
       _drawConstellation(canvas, size, _bottomConstellation, 0.30);
     }
 
-    for (final _StarPoint star in _stars) {
+    final double? phase = twinkle?.value;
+
+    for (int i = 0; i < _stars.length; i++) {
+      final _StarPoint star = _stars[i];
       final Offset center = Offset(star.dx * size.width, star.dy * size.height);
+
+      double effectiveAlpha = star.alpha;
+      double armScale = 1.0;
+
+      if (star.isSparkle && phase != null) {
+        final double wave =
+            0.5 + 0.5 * math.sin((phase * math.pi * 2) + (i * 1.15));
+        effectiveAlpha = (star.alpha * (0.50 + 0.55 * wave)).clamp(0.15, 1.0);
+        armScale = 0.88 + 0.18 * wave;
+      }
+
       final Paint starPaint = Paint()
-        ..color = Colors.white.withValues(alpha: star.alpha);
+        ..color = Colors.white.withValues(alpha: effectiveAlpha);
 
       if (star.isSparkle) {
-        _drawSparkle(canvas, center, star.radius * 2.5, starPaint);
+        _drawSparkle(canvas, center, star.radius * 2.5 * armScale, starPaint);
       } else {
         canvas.drawCircle(center, star.radius, starPaint);
       }
@@ -228,6 +302,7 @@ class _CosmicSkyPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CosmicSkyPainter oldDelegate) {
     return oldDelegate.showMoon != showMoon ||
-        oldDelegate.showConstellations != showConstellations;
+        oldDelegate.showConstellations != showConstellations ||
+        oldDelegate.twinkle != twinkle;
   }
 }

@@ -4,8 +4,9 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
 /// Straight (`0°`) white rounded (`28.0`) card with the signature layered
-/// soft-lavender back-plate peeking cleanly behind it.
-class CosmicCard extends StatelessWidget {
+/// soft-lavender back-plate peeking cleanly behind it and a subtle tactile
+/// `100ms` press-down scale (`1.0 -> 0.97`) when [onTap] is provided.
+class CosmicCard extends StatefulWidget {
   const CosmicCard({
     super.key,
     required this.child,
@@ -28,19 +29,41 @@ class CosmicCard extends StatelessWidget {
   final bool showBackPlate;
 
   @override
+  State<CosmicCard> createState() => _CosmicCardState();
+}
+
+class _CosmicCardState extends State<CosmicCard> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed == pressed) return;
+    setState(() => _isPressed = pressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant CosmicCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _isPressed) {
+      _isPressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final BorderRadius radius = BorderRadius.circular(borderRadius);
+    final BorderRadius radius = BorderRadius.circular(widget.borderRadius);
+    final bool interactive = widget.onTap != null;
 
     final Widget surface = Material(
-      color: color,
+      color: widget.color,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
+        onHighlightChanged: interactive ? _setPressed : null,
         borderRadius: radius,
         child: Padding(
-          padding: padding,
-          child: child,
+          padding: widget.padding,
+          child: widget.child,
         ),
       ),
     );
@@ -59,7 +82,7 @@ class CosmicCard extends StatelessWidget {
       child: surface,
     );
 
-    final Widget card = showBackPlate
+    Widget card = widget.showBackPlate
         ? Stack(
             children: <Widget>[
               // Top-right soft lavender back-plate peek (0° straight).
@@ -70,7 +93,7 @@ class CosmicCard extends StatelessWidget {
                 bottom: 18,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: backPlateColor.withValues(alpha: 0.78),
+                    color: widget.backPlateColor.withValues(alpha: 0.78),
                     borderRadius: radius,
                   ),
                 ),
@@ -83,7 +106,7 @@ class CosmicCard extends StatelessWidget {
                 bottom: 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: backPlateColor.withValues(alpha: 0.85),
+                    color: widget.backPlateColor.withValues(alpha: 0.85),
                     borderRadius: radius,
                   ),
                 ),
@@ -96,8 +119,17 @@ class CosmicCard extends StatelessWidget {
           )
         : decoratedSurface;
 
-    if (margin != null) {
-      return Padding(padding: margin!, child: card);
+    if (interactive) {
+      card = AnimatedScale(
+        scale: _isPressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOutCubic,
+        child: card,
+      );
+    }
+
+    if (widget.margin != null) {
+      return Padding(padding: widget.margin!, child: card);
     }
     return card;
   }
