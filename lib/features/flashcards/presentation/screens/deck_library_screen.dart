@@ -27,10 +27,10 @@ class DeckLibraryScreen extends StatefulWidget {
   });
 
   @override
-  State<DeckLibraryScreen> createState() => _DeckLibraryScreenState();
+  State<DeckLibraryScreen> createState() => DeckLibraryScreenState();
 }
 
-class _DeckLibraryScreenState extends State<DeckLibraryScreen> {
+class DeckLibraryScreenState extends State<DeckLibraryScreen> {
   late final StudyRepository _repository;
   late final String _subjectId;
   late final Widget Function(BuildContext, Deck) _detailsBuilder;
@@ -139,6 +139,9 @@ class _DeckLibraryScreenState extends State<DeckLibraryScreen> {
   // ==================================================
   // CREATE DECK
   // ==================================================
+
+  /// Opens the Create Deck flow from external triggers (e.g. Quick Actions).
+  Future<void> openCreateDeck() => _createDeck();
 
   Future<void> _createDeck() async {
     if (_isBusy || _hasError) {

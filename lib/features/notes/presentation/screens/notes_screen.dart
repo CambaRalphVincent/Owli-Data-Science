@@ -16,10 +16,10 @@ class NotesScreen extends StatefulWidget {
   final List<NoteItem>? initialNotes;
 
   @override
-  State<NotesScreen> createState() => _NotesScreenState();
+  State<NotesScreen> createState() => NotesScreenState();
 }
 
-class _NotesScreenState extends State<NotesScreen> {
+class NotesScreenState extends State<NotesScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   late final List<SubjectItem> _subjects = List<SubjectItem>.of(
@@ -84,6 +84,12 @@ class _NotesScreenState extends State<NotesScreen> {
     final int idx = subject?.colorIndex ?? 0;
     return AppColors.subjectTags[idx % AppColors.subjectTags.length];
   }
+
+  /// Opens the New Subject dialog from external triggers (e.g. Quick Actions).
+  Future<void> openNewSubjectDialog() => _openNewSubjectDialog();
+
+  /// Opens the New Note editor from external triggers (e.g. Quick Actions).
+  Future<void> openNewNote() => _openNewNote();
 
   Future<void> _openNewSubjectDialog() async {
     final SubjectDraft? draft = await showNewSubjectDialog(context);
