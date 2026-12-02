@@ -29,12 +29,12 @@ void main() {
     await tester.tap(find.text('Notes').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Your Little Library'), findsOneWidget);
+    expect(find.text('Your Little\nLibrary'), findsOneWidget);
 
     await tester.tap(find.text('Study').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('My Decks'), findsOneWidget);
+    expect(find.text('Study Decks'), findsOneWidget);
 
     await tester.tap(find.text('Account').last);
     await tester.pumpAndSettle();
@@ -72,7 +72,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('0 Decks'), findsOneWidget);
+    expect(find.textContaining('0 Decks'), findsOneWidget);
 
     expect(find.text('No decks yet'), findsOneWidget);
 

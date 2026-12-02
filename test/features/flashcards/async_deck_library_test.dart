@@ -147,11 +147,9 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.text('My Decks'), findsNothing);
+      expect(find.byKey(const ValueKey('featured_deck_card')), findsNothing);
 
-      final createButton = tester.widget<FloatingActionButton>(
-        find.byKey(createKey),
-      );
+      final createButton = tester.widget<FilledButton>(find.byKey(createKey));
 
       expect(createButton.onPressed, isNull);
 
@@ -159,11 +157,13 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('My Decks'), findsOneWidget);
+      expect(find.text('Study Decks'), findsOneWidget);
 
-      expect(find.text('3 Decks'), findsOneWidget);
+      expect(find.byKey(const ValueKey('featured_deck_card')), findsOneWidget);
 
-      expect(find.text('6 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('3 Decks'), findsOneWidget);
+
+      expect(find.textContaining('6 flashcards to explore'), findsOneWidget);
     });
 
     // TEST 2
@@ -180,7 +180,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('3 Decks'), findsOneWidget);
+      expect(find.textContaining('3 Decks'), findsOneWidget);
 
       expect(repository.fetchCalls, 2);
     });
@@ -191,11 +191,11 @@ void main() {
 
       await pumpLibrary(tester);
 
-      expect(find.text('0 Decks'), findsOneWidget);
+      expect(find.textContaining('0 Decks'), findsOneWidget);
 
       expect(find.text('No decks yet'), findsOneWidget);
 
-      expect(find.text('0 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('0 flashcards to explore'), findsOneWidget);
     });
 
     // TEST 4
@@ -204,13 +204,16 @@ void main() {
 
       final originalCalls = repository.fetchCalls;
 
+      await tester.tap(find.byKey(const ValueKey('study_filter_button')));
+      await tester.pumpAndSettle();
+
       final search = find.byKey(const ValueKey('deck_search_field'));
 
       await tester.enterText(search, 'automata');
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Automata Theory'), findsOneWidget);
+      expect(find.text('Automata Theory'), findsWidgets);
 
       expect(find.text('Mobile Computing'), findsNothing);
 
@@ -240,9 +243,9 @@ void main() {
 
       expect(find.byType(CreateDeckScreen), findsNothing);
 
-      expect(find.text('4 Decks'), findsOneWidget);
+      expect(find.textContaining('4 Decks'), findsOneWidget);
 
-      expect(find.text('Data Structures'), findsOneWidget);
+      expect(find.text('Data Structures'), findsWidgets);
 
       final created = store.decks.singleWhere(
         (deck) => deck.title == 'Data Structures',
@@ -342,7 +345,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('7 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('7 flashcards to explore'), findsOneWidget);
 
       expect(repository.fetchCalls, originalCalls + 1);
     });
@@ -357,9 +360,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('4 Decks'), findsOneWidget);
+      expect(find.textContaining('4 Decks'), findsOneWidget);
 
-      expect(find.text('External Deck'), findsOneWidget);
+      expect(find.text('External Deck'), findsWidgets);
     });
 
     // TEST 10

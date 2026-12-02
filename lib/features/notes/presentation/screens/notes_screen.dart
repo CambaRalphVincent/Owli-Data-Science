@@ -2,13 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../widgets/empty_state.dart';
+import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../domain/models/note_item.dart';
 import '../widgets/new_subject_dialog.dart';
 import 'note_editor_screen.dart';
 
-/// Notes tab wireframe (`owli-1-notes-list`): header, search row, subject filter
-/// chips, and note cards, wired to local UI state until Firestore CRUD lands.
+/// Cosmic Purple Notes library matching `Notes_3.png`:
+/// header + mascot badge, search bar + `+ New Note` pill, horizontal subject
+/// filter pills + warm cream `+ Subject` pill, and straight (`0°`) white note
+/// cards.
 class NotesScreen extends StatefulWidget {
   const NotesScreen({super.key, this.initialSubjects, this.initialNotes});
 
@@ -34,8 +36,8 @@ class NotesScreenState extends State<NotesScreen> {
   int _nextId = 100;
 
   static List<SubjectItem> _defaultSubjects() => const <SubjectItem>[
-    SubjectItem(id: 'math', name: 'Math', colorIndex: 0),
-    SubjectItem(id: 'automata', name: 'Automata', colorIndex: 3),
+    SubjectItem(id: 'math', name: 'Math', colorIndex: 2),
+    SubjectItem(id: 'automata', name: 'Automata', colorIndex: 0),
   ];
 
   static List<NoteItem> _defaultNotes() {
@@ -47,21 +49,24 @@ class NotesScreenState extends State<NotesScreen> {
         id: 'note-1',
         subjectId: 'automata',
         title: 'DFA Introduction',
-        body: 'A DFA reads input one symbol at a time and moves between states using a transition function.',
+        body:
+            'A DFA reads input one symbol at a time and moves between states using a transition function.',
         updatedAt: twoHoursAgo,
       ),
       NoteItem(
         id: 'note-2',
         subjectId: 'automata',
         title: 'NFA and e-NFA',
-        body: 'NFAs allow several transitions per symbol, and e-NFAs can also move without reading input.',
+        body:
+            'NFAs allow several transitions per symbol, and e-NFAs can also move without reading input.',
         updatedAt: twoHoursAgo,
       ),
       NoteItem(
         id: 'note-3',
         subjectId: 'math',
         title: 'Linear Algebra Basics',
-        body: 'Vectors, matrices, and linear transformations: the basics for solving systems of equations.',
+        body:
+            'Vectors, matrices, and linear transformations: the basics for solving systems of equations.',
         updatedAt: twoHoursAgo,
       ),
     ];
@@ -91,18 +96,27 @@ class NotesScreenState extends State<NotesScreen> {
   /// Opens the New Note editor from external triggers (e.g. Quick Actions).
   Future<void> openNewNote() => _openNewNote();
 
-  Future<void> _openNewSubjectDialog() async {
+  Future<SubjectItem?> _createSubjectViaDialog({bool selectAfter = true}) async {
     final SubjectDraft? draft = await showNewSubjectDialog(context);
-    if (!mounted || draft == null) return;
+    if (!mounted || draft == null) return null;
 
     // TODO(data): replace local append with Firestore subject creation.
+    final SubjectItem created = SubjectItem(
+      id: 'subject-${_nextId++}',
+      name: draft.name,
+      colorIndex: draft.colorIndex,
+    );
     setState(() {
-      final String id = 'subject-${_nextId++}';
-      _subjects.add(
-        SubjectItem(id: id, name: draft.name, colorIndex: draft.colorIndex),
-      );
-      _selectedSubjectId = id;
+      _subjects.add(created);
+      if (selectAfter) {
+        _selectedSubjectId = created.id;
+      }
     });
+    return created;
+  }
+
+  Future<void> _openNewSubjectDialog() async {
+    await _createSubjectViaDialog(selectAfter: true);
   }
 
   Future<void> _openNewNote() async {
@@ -117,6 +131,8 @@ class NotesScreenState extends State<NotesScreen> {
             builder: (_) => NoteEditorScreen(
               subjects: _subjects,
               initialSubjectId: _selectedSubjectId,
+              onCreateSubject: () =>
+                  _createSubjectViaDialog(selectAfter: false),
             ),
           ),
         );
@@ -125,6 +141,11 @@ class NotesScreenState extends State<NotesScreen> {
     if (result.action == NoteEditorAction.saved) {
       // TODO(data): replace local insert with Firestore note creation.
       setState(() {
+        for (final SubjectItem subject in result.createdSubjects) {
+          if (!_subjects.any((SubjectItem s) => s.id == subject.id)) {
+            _subjects.add(subject);
+          }
+        }
         _notes.insert(
           0,
           NoteItem(
@@ -143,13 +164,22 @@ class NotesScreenState extends State<NotesScreen> {
     final NoteEditorResult? result = await Navigator.of(context)
         .push<NoteEditorResult>(
           MaterialPageRoute<NoteEditorResult>(
-            builder: (_) =>
-                NoteEditorScreen(subjects: _subjects, initialNote: note),
+            builder: (_) => NoteEditorScreen(
+              subjects: _subjects,
+              initialNote: note,
+              onCreateSubject: () =>
+                  _createSubjectViaDialog(selectAfter: false),
+            ),
           ),
         );
 
     if (!mounted || result == null) return;
     setState(() {
+      for (final SubjectItem subject in result.createdSubjects) {
+        if (!_subjects.any((SubjectItem s) => s.id == subject.id)) {
+          _subjects.add(subject);
+        }
+      }
       if (result.action == NoteEditorAction.deleted) {
         _notes.removeWhere((NoteItem item) => item.id == note.id);
       } else if (result.action == NoteEditorAction.saved) {
@@ -171,10 +201,24 @@ class NotesScreenState extends State<NotesScreen> {
   Future<void> _deleteNoteFromMenu(NoteItem note) async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
+      barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Delete note?'),
-          content: Text('Delete "${note.title}"?'),
+          backgroundColor: AppColors.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: const Text(
+            'Delete note?',
+            style: TextStyle(
+              color: AppColors.deepPlum,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Text(
+            'Delete "${note.title}"?',
+            style: const TextStyle(color: AppColors.mutedPlum),
+          ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -182,6 +226,11 @@ class NotesScreenState extends State<NotesScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.destructiveRed,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+              ),
               child: const Text('Delete'),
             ),
           ],
@@ -198,7 +247,6 @@ class NotesScreenState extends State<NotesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final String query = _searchQuery.trim().toLowerCase();
 
     final List<NoteItem> filteredNotes = _notes.where((NoteItem note) {
@@ -211,205 +259,465 @@ class NotesScreenState extends State<NotesScreen> {
       return matchesSubject && matchesQuery;
     }).toList();
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: AppSpacing.pagePadding,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Your Little Library',
-                        style: theme.textTheme.titleLarge,
+    return CosmicBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+            children: <Widget>[
+              const _NotesHeader(),
+              const SizedBox(height: 16),
+
+              // Search bar + "+ New Note" pill button row.
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Container(
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.radiusPill,
+                        ),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: AppColors.cosmicGradientBottom.withValues(
+                              alpha: 0.22,
+                            ),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.xxs),
+                      child: TextField(
+                        key: const ValueKey('notes_search_field'),
+                        controller: _searchController,
+                        onChanged: (String value) {
+                          setState(() => _searchQuery = value);
+                        },
+                        style: const TextStyle(
+                          color: AppColors.deepPlum,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search notes',
+                          hintStyle: const TextStyle(
+                            color: AppColors.mutedPlum,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            color: AppColors.primaryPurple,
+                            size: 20,
+                          ),
+                          suffixIcon: _searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: AppColors.mutedPlum,
+                                    size: 18,
+                                  ),
+                                ),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    key: const ValueKey('notes_new_note_button'),
+                    onPressed: _openNewNote,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primaryPurple,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 50),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: const StadiumBorder(),
+                      elevation: 4,
+                      shadowColor: AppColors.primaryPurple.withValues(
+                        alpha: 0.45,
+                      ),
+                    ),
+                    child: const Text(
+                      '+ New Note',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Horizontal subject filter chips + warm cream "+ Subject" pill.
+              // TODO(data): stream subjects from users/{uid}/subjects.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    _SubjectFilterPill(
+                      label: 'All Subjects',
+                      selected: _selectedSubjectId == null,
+                      onTap: () => setState(() => _selectedSubjectId = null),
+                    ),
+                    ..._subjects.map((SubjectItem subject) {
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: _SubjectFilterPill(
+                          label: subject.name,
+                          selected: _selectedSubjectId == subject.id,
+                          onTap: () =>
+                              setState(() => _selectedSubjectId = subject.id),
+                        ),
+                      );
+                    }),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: AppColors.warmCream,
+                      borderRadius: BorderRadius.circular(
+                        AppSpacing.radiusPill,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('notes_add_subject_button'),
+                        onTap: _openNewSubjectDialog,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 11,
+                          ),
+                          child: Text(
+                            '+ Subject',
+                            style: TextStyle(
+                              color: AppColors.warmCreamForeground,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // TODO(data): stream notes from users/{uid}/notes.
+              if (filteredNotes.isEmpty)
+                CosmicCard(
+                  showBackPlate: false,
+                  borderRadius: 24,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 32,
+                  ),
+                  child: Column(
+                    children: <Widget>[
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.softLavender,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(
+                          Icons.description_outlined,
+                          size: 28,
+                          color: AppColors.primaryPurple,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       Text(
-                        'Catch a thought. Make it something wonderful.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        _notes.isEmpty ? 'No notes yet' : 'No matching notes',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.deepPlum,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _notes.isEmpty
+                            ? 'Tap + New Note to write your first study note.'
+                            : 'Try another search term or subject filter.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.mutedPlum,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
-                ),
-                const CircleAvatar(
-                  radius: 22,
-                  child: Icon(Icons.person_outline),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (String value) {
-                      setState(() => _searchQuery = value);
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'Search notes',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchQuery.isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                              icon: const Icon(Icons.close),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                FilledButton.tonal(
-                  onPressed: _openNewNote,
-                  child: const Text('+ New Note'),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Subject filter chips: "All Subjects", one per subject, "+ Subject".
-            // TODO(data): stream subjects from users/{uid}/subjects.
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  ChoiceChip(
-                    label: const Text('All Subjects'),
-                    selected: _selectedSubjectId == null,
-                    onSelected: (_) {
-                      setState(() => _selectedSubjectId = null);
-                    },
-                  ),
-                  ..._subjects.map((SubjectItem subject) {
-                    final Color dotColor = _colorForSubject(subject);
-                    return Padding(
-                      padding: const EdgeInsets.only(left: AppSpacing.sm),
-                      child: ChoiceChip(
-                        avatar: Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: dotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        label: Text(subject.name),
-                        selected: _selectedSubjectId == subject.id,
-                        onSelected: (_) {
-                          setState(() => _selectedSubjectId = subject.id);
-                        },
-                      ),
-                    );
-                  }),
-                  const SizedBox(width: AppSpacing.sm),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 16),
-                    label: const Text('Subject'),
-                    onPressed: _openNewSubjectDialog,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            // TODO(data): stream notes from users/{uid}/notes.
-            if (filteredNotes.isEmpty)
-              EmptyState(
-                title: _notes.isEmpty ? 'No notes yet' : 'No matching notes',
-                message: _notes.isEmpty
-                    ? 'Tap + New Note to write your first study note.'
-                    : 'Try another search term or subject filter.',
-                icon: Icons.description_outlined,
-              )
-            else
-              ...filteredNotes.map(_buildNoteCard),
-          ],
+                )
+              else
+                ...filteredNotes.map(_buildNoteCard),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildNoteCard(NoteItem note) {
-    final ThemeData theme = Theme.of(context);
     final SubjectItem? subject = _subjectForId(note.subjectId);
     final Color tagColor = _colorForSubject(subject);
+    final bool isWarmGold = tagColor == AppColors.goldAccent;
+    final Color pillBg = isWarmGold
+        ? AppColors.warmCream
+        : tagColor.withValues(alpha: 0.14);
+    final Color pillFg = isWarmGold
+        ? AppColors.warmCreamForeground
+        : (tagColor == AppColors.lavenderBackPlate
+              ? AppColors.primaryPurple
+              : (tagColor == AppColors.cosmicAqua
+                    ? const Color(0xFF0B7285)
+                    : AppColors.primaryPurple));
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openEditNote(note),
-          child: Padding(
-            padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: CosmicCard(
+        showBackPlate: false,
+        borderRadius: 24,
+        padding: const EdgeInsets.fromLTRB(18, 14, 12, 16),
+        onTap: () => _openEditNote(note),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Chip(
-                      avatar: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: tagColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      label: Text(subject?.name ?? 'Subject'),
-                      visualDensity: VisualDensity.compact,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                  ),
+                  child: Text(
+                    subject?.name ?? 'Subject',
+                    style: TextStyle(
+                      color: pillFg,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
-                    const Spacer(),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_horiz),
-                      onSelected: (String value) {
-                        if (value == 'edit') {
-                          _openEditNote(note);
-                        } else if (value == 'delete') {
-                          _deleteNoteFromMenu(note);
-                        }
-                      },
-                      itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                        PopupMenuItem<String>(
-                          value: 'edit',
-                          child: Text('Edit'),
-                        ),
-                        PopupMenuItem<String>(
-                          value: 'delete',
-                          child: Text('Delete'),
-                        ),
-                      ],
+                  ),
+                ),
+                const Spacer(),
+                PopupMenuButton<String>(
+                  tooltip: 'Note actions',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: const Icon(
+                    Icons.more_horiz_rounded,
+                    color: AppColors.primaryPurple,
+                  ),
+                  color: AppColors.cardSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  onSelected: (String value) {
+                    if (value == 'edit') {
+                      _openEditNote(note);
+                    } else if (value == 'delete') {
+                      _deleteNoteFromMenu(note);
+                    }
+                  },
+                  itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem<String>(
+                      value: 'delete',
+                      child: Text(
+                        'Delete',
+                        style: TextStyle(color: AppColors.destructiveRed),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(note.title, style: theme.textTheme.titleSmall),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  note.body,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    'Last edited: ${note.formattedLastEdited()}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                note.title,
+                style: const TextStyle(
+                  color: AppColors.deepPlum,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                note.body,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.mutedPlum,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'Last edited: ${note.formattedLastEdited()}',
+                  style: TextStyle(
+                    color: AppColors.mutedPlum.withValues(alpha: 0.85),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotesHeader extends StatelessWidget {
+  const _NotesHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        const Expanded(
+          child: Text(
+            'Your Little\nLibrary',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+              letterSpacing: -0.4,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 122,
+          height: 106,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: const <Widget>[
+              OwliMascotBadge.header(),
+              Positioned(
+                left: -14,
+                top: 10,
+                child: _NotesHeaderPill(
+                  label: 'Keep it up!',
+                  dotColor: AppColors.goldAccent,
+                  tiltDegrees: -3.0,
+                ),
+              ),
+              Positioned(
+                right: -6,
+                bottom: 4,
+                child: _NotesHeaderPill(
+                  label: 'Time to study',
+                  dotColor: AppColors.cosmicAqua,
+                  tiltDegrees: 3.0,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NotesHeaderPill extends StatelessWidget {
+  const _NotesHeaderPill({
+    required this.label,
+    required this.dotColor,
+    required this.tiltDegrees,
+  });
+
+  final String label;
+  final Color dotColor;
+  final double tiltDegrees;
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.scale(
+      scale: 0.72,
+      child: FloatingTagPill(
+        label: label,
+        dotColor: dotColor,
+        tiltDegrees: tiltDegrees,
+      ),
+    );
+  }
+}
+
+class _SubjectFilterPill extends StatelessWidget {
+  const _SubjectFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.cardSurface : const Color(0xFF5628B0),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? Colors.transparent
+              : AppColors.lavenderBackPlate.withValues(alpha: 0.65),
+          width: 1.2,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.deepPlum : Colors.white,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),

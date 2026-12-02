@@ -116,19 +116,20 @@ void main() {
 
     expect(find.byKey(const ValueKey('details_loading_state')), findsOneWidget);
 
-    final addButton = tester.widget<FloatingActionButton>(
-      find.byKey(const ValueKey('add_flashcard_button')),
-    );
-
-    expect(addButton.onPressed, isNull);
+    expect(find.byKey(const ValueKey('add_flashcard_button')), findsNothing);
 
     pending.complete();
 
     await tester.pumpAndSettle();
 
-    expect(find.text('2 flashcards'), findsOneWidget);
+    expect(find.text('2 cards'), findsWidgets);
 
-    expect(find.text('Learning Progress'), findsOneWidget);
+    expect(find.text('Deck progress'), findsOneWidget);
+
+    final addButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('add_flashcard_button')),
+    );
+    expect(addButton.onPressed, isNotNull);
   });
 
   // TEST 2
@@ -146,7 +147,7 @@ void main() {
       find.byKey(const ValueKey('retry_details_button')),
     );
 
-    expect(find.text('2 flashcards'), findsOneWidget);
+    expect(find.text('2 cards'), findsWidgets);
   });
 
   // TEST 3
@@ -190,7 +191,43 @@ void main() {
 
     expect(store.cardCountForDeck('deck_001'), 3);
 
-    expect(find.text('3 flashcards'), findsOneWidget);
+    expect(find.text('3 cards'), findsWidgets);
+  });
+
+  // TEST 3B — Save & Add Another workflow
+  testWidgets('Save & Add Another saves card, clears inputs, and reloads on close', (
+    tester,
+  ) async {
+    await pumpDetails(tester);
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('add_flashcard_button')),
+    );
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'First extra Q');
+    await tester.enterText(fields.at(1), 'First extra A');
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('save_and_add_another_button')),
+    );
+
+    expect(find.byType(CreateFlashcardScreen), findsOneWidget);
+    expect(store.cardCountForDeck('deck_001'), 3);
+    expect(
+      tester.widget<TextFormField>(fields.at(0)).controller!.text,
+      isEmpty,
+    );
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('close_flashcard_modal_button')),
+    );
+
+    expect(find.byType(CreateFlashcardScreen), findsNothing);
+    expect(find.text('3 cards'), findsWidgets);
   });
 
   // TEST 4
@@ -243,29 +280,33 @@ void main() {
 
     final card = find.byKey(const ValueKey('card_001'));
 
-    final deleteButton = find.descendant(
+    final menuButton = find.descendant(
       of: card,
-      matching: find.byTooltip('Delete flashcard'),
+      matching: find.byTooltip('Flashcard actions'),
     );
 
-    await tapVisible(tester, deleteButton);
-
+    await tapVisible(tester, menuButton);
     await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
 
     expect(store.cardCountForDeck('deck_001'), 2);
 
-    expect(find.text('2 flashcards'), findsOneWidget);
+    expect(find.text('2 cards'), findsWidgets);
 
     repository.failDeletes = false;
 
-    await tapVisible(tester, deleteButton);
-
+    await tapVisible(tester, menuButton);
     await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
 
     expect(store.cardCountForDeck('deck_001'), 1);
 
-    expect(find.text('1 flashcards'), findsOneWidget);
+    expect(find.text('1 card'), findsWidgets);
   });
 }

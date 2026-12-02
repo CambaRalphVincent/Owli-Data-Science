@@ -23,19 +23,20 @@ void main() {
   ) async {
     await tester.pumpWidget(_wrapNotesScreen());
 
-    await tester.tap(find.text('Subject'));
+    await tester.tap(find.byKey(const ValueKey('notes_add_subject_button')));
     await tester.pumpAndSettle();
 
     expect(find.text('New Subject'), findsOneWidget);
-    expect(find.text('Subject Name'), findsOneWidget);
-    expect(find.text('Color tag'), findsOneWidget);
+    expect(find.text('Give your notes a home.'), findsOneWidget);
+    expect(find.text('Subject name'), findsOneWidget);
+    expect(find.text('Pick a color'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Color tag 2'));
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Enter subject name...'),
+      find.widgetWithText(TextFormField, 'e.g. Biology 101'),
       'Biology',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Create Subject'));
     await tester.pumpAndSettle();
 
     expect(find.text('Biology'), findsOneWidget);
@@ -52,6 +53,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('New Note'), findsOneWidget);
+    expect(find.text('Catch a thought'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
@@ -59,15 +61,15 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Enter note title...'),
+      find.widgetWithText(TextFormField, 'Enter note title'),
       'Eigenvalues',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Write your plain-text notes here...'),
+      find.widgetWithText(TextFormField, 'Start writing your note...'),
       'Scalar values associated with eigenvectors.',
     );
 
-    final Finder saveButton = find.widgetWithText(FilledButton, 'Save');
+    final Finder saveButton = find.widgetWithText(FilledButton, 'Save Note');
     await tester.ensureVisible(saveButton);
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
@@ -77,6 +79,29 @@ void main() {
       find.text('Scalar values associated with eigenvectors.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('NoteEditorScreen inline + Subject creates and selects subject', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_wrapNotesScreen());
+
+    await tester.tap(find.text('+ New Note'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('editor_add_subject_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Subject'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'e.g. Biology 101'),
+      'Physics',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create Subject'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Physics'), findsOneWidget);
   });
 
   testWidgets('Edit Note screen updates and deletes a note', (
@@ -91,7 +116,7 @@ void main() {
     expect(find.text('Save Changes'), findsOneWidget);
 
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Enter note title...'),
+      find.widgetWithText(TextFormField, 'Enter note title'),
       'DFA State Machines',
     );
     final Finder saveChangesButton = find.widgetWithText(

@@ -90,7 +90,7 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.text('Session completed!'), findsNothing);
+      expect(find.text('Session Complete!'), findsNothing);
 
       expect(find.byKey(const ValueKey('finish_study_button')), findsNothing);
 
@@ -104,7 +104,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Session completed!'), findsOneWidget);
+      expect(find.text('Session Complete!'), findsOneWidget);
 
       expect(find.byKey(const ValueKey('session_saving_state')), findsNothing);
     });
@@ -129,7 +129,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('session_save_error')), findsOneWidget);
 
-      expect(find.text('Session completed!'), findsNothing);
+      expect(find.text('Session Complete!'), findsNothing);
     });
 
     // TEST 3
@@ -180,7 +180,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Session completed!'), findsOneWidget);
+      expect(find.text('Session Complete!'), findsOneWidget);
 
       expect(find.byKey(const ValueKey('session_save_error')), findsNothing);
     });
@@ -291,7 +291,7 @@ void main() {
 
       expect(saveCalls, 2);
 
-      expect(find.text('Session completed!'), findsOneWidget);
+      expect(find.text('Session Complete!'), findsOneWidget);
     });
 
     // TEST 7
