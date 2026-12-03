@@ -19,6 +19,7 @@ class AccountScreen extends StatefulWidget {
     this.notesCount = 12,
     this.decksCount = 4,
     this.learnedCount = 28,
+    this.showBackground = true,
   });
 
   final String? displayName;
@@ -27,6 +28,7 @@ class AccountScreen extends StatefulWidget {
   final int notesCount;
   final int decksCount;
   final int learnedCount;
+  final bool showBackground;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -107,14 +109,13 @@ class _AccountScreenState extends State<AccountScreen> {
     final String resolvedName = _resolvedName;
     final String resolvedEmail = _resolvedEmail;
 
-    return CosmicBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
-            children: <Widget>[
+    final Widget scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+          children: <Widget>[
               // Header: Mascot badge + Account title + subtitle + tilted pills.
               const Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -169,72 +170,75 @@ class _AccountScreenState extends State<AccountScreen> {
               const SizedBox(height: 22),
 
               // Tappable Profile Card -> opens ProfileDetailModal.
-              CosmicCard(
-                key: const ValueKey('account_profile_card'),
-                showBackPlate: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 20,
-                ),
-                onTap: _openProfileModal,
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 60,
-                      height: 60,
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.softLavender,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryPurple,
+              CosmicEntrance(
+                index: 1,
+                child: CosmicCard(
+                  key: const ValueKey('account_profile_card'),
+                  showBackPlate: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 20,
+                  ),
+                  onTap: _openProfileModal,
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 60,
+                        height: 60,
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: AppColors.softLavender,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          Icons.person_outline_rounded,
-                          color: Colors.white,
-                          size: 28,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryPurple,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.person_outline_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            resolvedName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.deepPlum,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              resolvedName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.deepPlum,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            resolvedEmail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.mutedPlum,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
+                            const SizedBox(height: 3),
+                            Text(
+                              resolvedEmail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.mutedPlum,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppColors.deepPlum,
-                      size: 28,
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.deepPlum,
+                        size: 28,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -249,48 +253,62 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 12),
 
-              const _AppInfoCard(
-                icon: Icons.auto_awesome_outlined,
-                iconBackground: AppColors.softLavender,
-                iconColor: AppColors.primaryPurple,
-                label: 'App Version',
-                value: 'v1.0.0 (MVP)',
+              const CosmicEntrance(
+                index: 2,
+                child: _AppInfoCard(
+                  icon: Icons.auto_awesome_outlined,
+                  iconBackground: AppColors.softLavender,
+                  iconColor: AppColors.primaryPurple,
+                  label: 'App Version',
+                  value: 'v1.0.0 (MVP)',
+                ),
               ),
               const SizedBox(height: 12),
 
-              const _AppInfoCard(
-                icon: Icons.check_rounded,
-                iconBackground: AppColors.warmCream,
-                iconColor: AppColors.warmCreamForeground,
-                label: 'Sync Status',
-                value: 'Connected to Firebase',
+              const CosmicEntrance(
+                index: 3,
+                child: _AppInfoCard(
+                  icon: Icons.check_rounded,
+                  iconBackground: AppColors.warmCream,
+                  iconColor: AppColors.warmCreamForeground,
+                  label: 'Sync Status',
+                  value: 'Connected to Firebase',
+                ),
               ),
               const SizedBox(height: 24),
 
               // Full-width white pill Sign Out button with destructive red text.
-              ElevatedButton(
-                key: const ValueKey('account_sign_out_button'),
-                onPressed: _signOut,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.cardSurface,
-                  foregroundColor: AppColors.destructiveRed,
-                  minimumSize: const Size(double.infinity, 54),
-                  shape: const StadiumBorder(),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  'Sign Out',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+              CosmicEntrance(
+                index: 4,
+                child: ElevatedButton(
+                  key: const ValueKey('account_sign_out_button'),
+                  onPressed: _signOut,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.cardSurface,
+                    foregroundColor: AppColors.destructiveRed,
+                    minimumSize: const Size(double.infinity, 54),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'Sign Out',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
+      );
+
+    if (!widget.showBackground) {
+      return scaffold;
+    }
+
+    return CosmicBackground(child: scaffold);
   }
 }
 

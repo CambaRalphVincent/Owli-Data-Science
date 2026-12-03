@@ -17,9 +17,10 @@ class DeckLibraryScreen extends StatefulWidget {
   final StudyRepository? repository;
   final String? subjectId;
   final Widget Function(BuildContext, Deck)? detailsBuilder;
+  final bool showBackground;
 
   // Backward-compatible mock preview.
-  const DeckLibraryScreen({super.key})
+  const DeckLibraryScreen({super.key, this.showBackground = true})
     : repository = null,
       subjectId = null,
       detailsBuilder = null;
@@ -30,6 +31,7 @@ class DeckLibraryScreen extends StatefulWidget {
     required StudyRepository this.repository,
     required String this.subjectId,
     this.detailsBuilder,
+    this.showBackground = true,
   });
 
   @override
@@ -242,6 +244,43 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        bottom: false,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (ScrollNotification notification) {
+            if (widget.showBackground &&
+                notification.metrics.axis == Axis.vertical) {
+              final double next = notification.metrics.pixels;
+              if (_scrollOffsetNotifier.value != next) {
+                _scrollOffsetNotifier.value = next;
+              }
+            }
+            return false;
+          },
+          child: RefreshIndicator(
+            color: AppColors.primaryPurple,
+            backgroundColor: AppColors.cardSurface,
+            onRefresh: _loadDecks,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+              children: <Widget>[
+                const _StudyHeader(),
+                const SizedBox(height: 16),
+                ..._buildBodySections(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!widget.showBackground) {
+      return scaffold;
+    }
+
     return ValueListenableBuilder<double>(
       valueListenable: _scrollOffsetNotifier,
       builder: (BuildContext context, double scrollOffset, Widget? child) {
@@ -250,37 +289,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
           child: child!,
         );
       },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          bottom: false,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (ScrollNotification notification) {
-              if (notification.metrics.axis == Axis.vertical) {
-                final double next = notification.metrics.pixels;
-                if (_scrollOffsetNotifier.value != next) {
-                  _scrollOffsetNotifier.value = next;
-                }
-              }
-              return false;
-            },
-            child: RefreshIndicator(
-              color: AppColors.primaryPurple,
-              backgroundColor: AppColors.cardSurface,
-              onRefresh: _loadDecks,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
-                children: <Widget>[
-                  const _StudyHeader(),
-                  const SizedBox(height: 16),
-                  ..._buildBodySections(),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: scaffold,
     );
   }
 

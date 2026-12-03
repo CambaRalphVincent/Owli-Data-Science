@@ -40,10 +40,46 @@ bool shouldRunCosmicAmbientMotion(
   return enableAmbientMotion ?? !isRunningInFlutterTest;
 }
 
+/// Provides active bottom-navigation tab transition [progress] (`0.0 -> 1.0`)
+/// and [slideDirection] (`-1` or `+1`) from `AppShell` to descendant
+/// [CosmicEntrance] widgets so cards cascade in with staggered horizontal
+/// depth parallax rather than sliding as a rigid flat block.
+class CosmicTabTransitionScope extends InheritedWidget {
+  const CosmicTabTransitionScope({
+    super.key,
+    required this.progress,
+    required this.slideDirection,
+    required this.isIncoming,
+    required super.child,
+  });
+
+  /// Curved tab transition progress (`0.0 -> 1.0`). When idle, `1.0`.
+  final double progress;
+
+  /// Horizontal slide direction (`+1` moving right, `-1` moving left).
+  final int slideDirection;
+
+  /// Whether this subtree is the incoming tab currently sliding into view.
+  final bool isIncoming;
+
+  static CosmicTabTransitionScope? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<CosmicTabTransitionScope>();
+  }
+
+  @override
+  bool updateShouldNotify(covariant CosmicTabTransitionScope oldWidget) {
+    return oldWidget.progress != progress ||
+        oldWidget.slideDirection != slideDirection ||
+        oldWidget.isIncoming != isIncoming;
+  }
+}
+
 /// Finite staggered card entrance (`320ms` + `45ms` per index, capped at 6
 /// items) that gently fades (`0.0 -> 1.0`) and slides (`Offset(0, 14) -> 0`)
 /// cards in once on initial mount and stays settled across rebuilds and tab
-/// switches.
+/// switches, while layering subtle staggered horizontal follow-through
+/// parallax when its parent tab slides in via [CosmicTabTransitionScope].
 class CosmicEntrance extends StatefulWidget {
   const CosmicEntrance({
     super.key,
@@ -59,6 +95,7 @@ class CosmicEntrance extends StatefulWidget {
   static const int _baseDurationMs = 320;
   static const int _staggerStepMs = 45;
   static const int _maxStaggerIndex = 5; // 6 items: indices 0..5
+  static const double _tabParallaxStepX = 18.0;
 
   @override
   State<CosmicEntrance> createState() => _CosmicEntranceState();
@@ -102,6 +139,16 @@ class _CosmicEntranceState extends State<CosmicEntrance>
 
   @override
   Widget build(BuildContext context) {
+    final CosmicTabTransitionScope? tabScope =
+        CosmicTabTransitionScope.maybeOf(context);
+    final int clampedIndex =
+        widget.index.clamp(0, CosmicEntrance._maxStaggerIndex);
+    final double parallaxDx = (tabScope != null && tabScope.isIncoming)
+        ? tabScope.slideDirection *
+              (clampedIndex * CosmicEntrance._tabParallaxStepX) *
+              (1.0 - tabScope.progress.clamp(0.0, 1.0))
+        : 0.0;
+
     return AnimatedBuilder(
       animation: _animation,
       child: widget.child,
@@ -111,7 +158,7 @@ class _CosmicEntranceState extends State<CosmicEntrance>
         return Opacity(
           opacity: clampedOpacity,
           child: Transform.translate(
-            offset: Offset(0, widget.slideOffsetY * (1.0 - value)),
+            offset: Offset(parallaxDx, widget.slideOffsetY * (1.0 - value)),
             child: animatedChild,
           ),
         );

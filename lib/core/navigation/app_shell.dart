@@ -8,6 +8,8 @@ import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/cosmic_background.dart';
+import '../widgets/cosmic_motion.dart';
 import 'quick_actions_sheet.dart';
 
 class AppShell extends StatefulWidget {
@@ -37,6 +39,10 @@ class _AppShellState extends State<AppShell>
   final GlobalKey<NotesScreenState> _notesKey = GlobalKey<NotesScreenState>();
   GlobalKey<DeckLibraryScreenState> _deckLibraryKey =
       GlobalKey<DeckLibraryScreenState>();
+
+  final List<double> _tabScrollOffsets = <double>[0.0, 0.0, 0.0, 0.0];
+  final ValueNotifier<double> _activeScrollOffsetNotifier =
+      ValueNotifier<double>(0.0);
 
   late final AnimationController _tabController;
   late final CurvedAnimation _tabAnimation;
@@ -73,6 +79,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    _activeScrollOffsetNotifier.dispose();
     _tabAnimation.dispose();
     _tabController.dispose();
     super.dispose();
@@ -85,6 +92,7 @@ class _AppShellState extends State<AppShell>
       _slideDirection = index > _index ? 1 : -1;
       _index = index;
     });
+    _activeScrollOffsetNotifier.value = _tabScrollOffsets[index];
     _tabController.forward(from: 0.0);
   }
 
@@ -132,20 +140,36 @@ class _AppShellState extends State<AppShell>
     final List<Widget> tabs = <Widget>[
       HomeScreen(
         key: const PageStorageKey<String>('tab_home'),
+        showBackground: false,
         onViewAllNotes: () => _selectTab(1),
         onResumeStudy: () => _selectTab(2),
       ),
-      NotesScreen(key: _notesKey),
+      NotesScreen(
+        key: _notesKey,
+        showBackground: false,
+      ),
       if (repository == null)
-        DeckLibraryScreen(key: _deckLibraryKey)
+        DeckLibraryScreen(
+          key: _deckLibraryKey,
+          showBackground: false,
+        )
       else
         DeckLibraryScreen.withRepository(
           key: _deckLibraryKey,
           repository: repository,
           subjectId: widget.studySubjectId!,
+          showBackground: false,
         ),
-      const AccountScreen(key: PageStorageKey<String>('tab_account')),
+      const AccountScreen(
+        key: PageStorageKey<String>('tab_account'),
+        showBackground: false,
+      ),
     ];
+
+    final Listenable skyRepaint = Listenable.merge(<Listenable>[
+      _tabAnimation,
+      _activeScrollOffsetNotifier,
+    ]);
 
     return Scaffold(
       backgroundColor: AppColors.cosmicGradientBottom,
@@ -153,73 +177,112 @@ class _AppShellState extends State<AppShell>
       body: PageStorage(
         bucket: _pageStorageBucket,
         child: AnimatedBuilder(
-          animation: _tabAnimation,
+          animation: skyRepaint,
           builder: (BuildContext context, Widget? _) {
             final double t = _tabAnimation.value;
             final bool isTransitioning =
                 _tabController.isAnimating && _previousIndex != _index;
 
+            final double startSkyX = -_previousIndex * 18.0;
+            final double targetSkyX = -_index * 18.0;
+            final double skyParallaxX = isTransitioning
+                ? startSkyX + ((targetSkyX - startSkyX) * t)
+                : targetSkyX;
+
+            final double startScrollY = _tabScrollOffsets[_previousIndex];
+            final double targetScrollY = _tabScrollOffsets[_index];
+            final double skyScrollY = isTransitioning
+                ? startScrollY + ((targetScrollY - startScrollY) * t)
+                : targetScrollY;
+
             // Keep the active (incoming) tab last so it glides over the
-            // receding outgoing tab like a 3D card deck. Because each child
-            // carries a stable ValueKey<int>(i), Flutter moves elements in
-            // place without unmounting or resetting tab state.
+            // receding outgoing tab while sharing the persistent cosmic sky.
+            // Each child carries a stable ValueKey<int>(i) so Flutter moves
+            // elements in place without unmounting or resetting tab state.
             final List<int> paintOrder = <int>[
               for (int i = 0; i < tabs.length; i++)
                 if (i != _index) i,
               _index,
             ];
 
-            return Stack(
-              fit: StackFit.expand,
-              children: paintOrder.map((int i) {
-                final bool isCurrent = i == _index;
-                final bool isOutgoing = isTransitioning && i == _previousIndex;
-                final bool isVisible = isCurrent || isOutgoing;
+            return CosmicBackground(
+              key: const ValueKey<String>('app_shell_shared_sky'),
+              scrollOffset: skyScrollY,
+              horizontalParallax: skyParallaxX,
+              child: Stack(
+                fit: StackFit.expand,
+                children: paintOrder.map((int i) {
+                  final bool isCurrent = i == _index;
+                  final bool isOutgoing =
+                      isTransitioning && i == _previousIndex;
+                  final bool isVisible = isCurrent || isOutgoing;
 
-                double dxFraction = 0.0;
-                double scale = 1.0;
-                double opacity = 1.0;
+                  double dxFraction = 0.0;
+                  double scale = 1.0;
+                  double opacity = 1.0;
 
-                if (isTransitioning) {
-                  if (isCurrent) {
-                    // Incoming tab glides across the full width at 1.0 opacity
-                    // and settles from 0.96 -> 1.0 scale on top.
-                    dxFraction = _slideDirection * (1.0 - t);
-                    scale = 0.96 + (0.04 * t);
-                    opacity = 1.0;
-                  } else if (isOutgoing) {
-                    // Outgoing tab recedes partially in the opposite direction,
-                    // scaling back to 0.93 and dimming to 0.72 underneath.
-                    dxFraction = -_slideDirection * 0.28 * t;
-                    scale = 1.0 - (0.07 * t);
-                    opacity = 1.0 - (0.28 * t);
+                  if (isTransitioning) {
+                    if (isCurrent) {
+                      // Incoming tab glides across the shared sky at 1.0
+                      // opacity while settling from 0.96 -> 1.0 scale.
+                      dxFraction = _slideDirection * (1.0 - t);
+                      scale = 0.96 + (0.04 * t);
+                      opacity = 1.0;
+                    } else if (isOutgoing) {
+                      // Outgoing foreground drifts back, scales to 0.93, and
+                      // dissolves cleanly so cards never ghost behind the
+                      // incoming tab over the transparent shared sky.
+                      dxFraction = -_slideDirection * 0.28 * t;
+                      scale = 1.0 - (0.07 * t);
+                      opacity = (1.0 - (t * 1.25)).clamp(0.0, 1.0);
+                    }
                   }
-                }
 
-                return Offstage(
-                  key: ValueKey<int>(i),
-                  offstage: !isVisible,
-                  child: TickerMode(
-                    enabled: isVisible,
-                    child: IgnorePointer(
-                      ignoring: !isCurrent,
-                      child: FractionalTranslation(
-                        key: ValueKey<String>('tab_slide_$i'),
-                        translation: Offset(dxFraction, 0.0),
-                        child: Transform.scale(
-                          key: ValueKey<String>('tab_scale_$i'),
-                          scale: scale,
-                          child: Opacity(
-                            key: ValueKey<String>('tab_opacity_$i'),
-                            opacity: opacity.clamp(0.0, 1.0),
-                            child: tabs[i],
+                  return Offstage(
+                    key: ValueKey<int>(i),
+                    offstage: !isVisible,
+                    child: TickerMode(
+                      enabled: isVisible,
+                      child: IgnorePointer(
+                        ignoring: !isCurrent,
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (ScrollNotification notification) {
+                            if (notification.metrics.axis == Axis.vertical) {
+                              final double pixels =
+                                  notification.metrics.pixels;
+                              if (_tabScrollOffsets[i] != pixels) {
+                                _tabScrollOffsets[i] = pixels;
+                                if (i == _index) {
+                                  _activeScrollOffsetNotifier.value = pixels;
+                                }
+                              }
+                            }
+                            return false;
+                          },
+                          child: CosmicTabTransitionScope(
+                            progress: isTransitioning && isCurrent ? t : 1.0,
+                            slideDirection: _slideDirection,
+                            isIncoming: isTransitioning && isCurrent,
+                            child: FractionalTranslation(
+                              key: ValueKey<String>('tab_slide_$i'),
+                              translation: Offset(dxFraction, 0.0),
+                              child: Transform.scale(
+                                key: ValueKey<String>('tab_scale_$i'),
+                                scale: scale,
+                                child: Opacity(
+                                  key: ValueKey<String>('tab_opacity_$i'),
+                                  opacity: opacity.clamp(0.0, 1.0),
+                                  child: tabs[i],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              }).toList(growable: false),
+                  );
+                }).toList(growable: false),
+              ),
             );
           },
         ),

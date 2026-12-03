@@ -20,6 +20,7 @@ class CosmicBackground extends StatefulWidget {
     this.showConstellations = true,
     this.enableAmbientMotion,
     this.scrollOffset = 0.0,
+    this.horizontalParallax = 0.0,
   });
 
   final Widget child;
@@ -33,6 +34,10 @@ class CosmicBackground extends StatefulWidget {
   /// Current vertical scroll offset in logical pixels. Drives a `0.25x`
   /// parallax drift on constellations, moon, nebula glow, and distant stars.
   final double scrollOffset;
+
+  /// Optional horizontal sky shift in logical pixels (for example, driven by
+  /// bottom-navigation tab transitions in `AppShell`).
+  final double horizontalParallax;
 
   @override
   State<CosmicBackground> createState() => _CosmicBackgroundState();
@@ -103,6 +108,7 @@ class _CosmicBackgroundState extends State<CosmicBackground>
                     showConstellations: widget.showConstellations,
                     ambient: _ambientController,
                     scrollOffset: widget.scrollOffset,
+                    horizontalParallax: widget.horizontalParallax,
                   ),
                 ),
               ),
@@ -139,12 +145,14 @@ class _CosmicSkyPainter extends CustomPainter {
     required this.showMoon,
     required this.showConstellations,
     required this.scrollOffset,
+    this.horizontalParallax = 0.0,
     this.ambient,
   }) : super(repaint: ambient);
 
   final bool showMoon;
   final bool showConstellations;
   final double scrollOffset;
+  final double horizontalParallax;
   final Animation<double>? ambient;
 
   // Top-left zig-zag constellation nodes (matching mockups).
@@ -180,22 +188,23 @@ class _CosmicSkyPainter extends CustomPainter {
     _StarPoint(0.965, 0.83, 1.3, 0.55),
   ];
 
-  double _wrapY(double y, double height) {
-    if (height <= 0) return y;
-    final double wrapped = y % height;
-    return wrapped < 0 ? wrapped + height : wrapped;
+  double _wrapAxis(double value, double extent) {
+    if (extent <= 0) return value;
+    final double wrapped = value % extent;
+    return wrapped < 0 ? wrapped + extent : wrapped;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    // 0.25x vertical parallax drift for constellations, moon, and nebula glow.
+    // 0.25x vertical parallax drift + subtle horizontal tab parallax.
     final double parallaxY = -(scrollOffset * 0.25);
+    final double parallaxX = horizontalParallax;
 
     // Soft cosmic nebula glow near bottom-right.
     final Offset bottomGlowCenter = Offset(
-      size.width * 0.88,
+      (size.width * 0.88) + (parallaxX * 0.55),
       (size.height * 0.80) + parallaxY,
     );
     final Paint bottomGlow = Paint()
@@ -210,8 +219,22 @@ class _CosmicSkyPainter extends CustomPainter {
     canvas.drawCircle(bottomGlowCenter, size.width * 0.55, bottomGlow);
 
     if (showConstellations) {
-      _drawConstellation(canvas, size, _topConstellation, 0.22, parallaxY);
-      _drawConstellation(canvas, size, _bottomConstellation, 0.30, parallaxY);
+      _drawConstellation(
+        canvas,
+        size,
+        _topConstellation,
+        0.22,
+        parallaxX * 0.7,
+        parallaxY,
+      );
+      _drawConstellation(
+        canvas,
+        size,
+        _bottomConstellation,
+        0.30,
+        parallaxX * 0.85,
+        parallaxY,
+      );
     }
 
     final double? cyclePhase = ambient?.value;
@@ -220,12 +243,16 @@ class _CosmicSkyPainter extends CustomPainter {
 
     for (int i = 0; i < _stars.length; i++) {
       final _StarPoint star = _stars[i];
-      // Distant stars wrap cleanly vertically so the sky stays rich on long lists.
-      final double y = _wrapY(
+      // Distant stars wrap cleanly on both axes for continuous multi-tab sky.
+      final double x = _wrapAxis(
+        (star.dx * size.width) + (parallaxX * (star.isSparkle ? 1.0 : 0.65)),
+        size.width,
+      );
+      final double y = _wrapAxis(
         (star.dy * size.height) + (parallaxY * 0.7),
         size.height,
       );
-      final Offset center = Offset(star.dx * size.width, y);
+      final Offset center = Offset(x, y);
 
       double effectiveAlpha = star.alpha;
       double armScale = 1.0;
@@ -257,6 +284,7 @@ class _CosmicSkyPainter extends CustomPainter {
         windowEnd: 0.23,
         startNormalized: const Offset(0.86, 0.05),
         endNormalized: const Offset(0.28, 0.23),
+        parallaxX: parallaxX * 0.5,
         parallaxY: parallaxY * 0.5,
       );
       _maybeDrawComet(
@@ -267,6 +295,7 @@ class _CosmicSkyPainter extends CustomPainter {
         windowEnd: 0.74,
         startNormalized: const Offset(0.12, 0.07),
         endNormalized: const Offset(0.66, 0.24),
+        parallaxX: parallaxX * 0.5,
         parallaxY: parallaxY * 0.5,
       );
     }
@@ -275,7 +304,7 @@ class _CosmicSkyPainter extends CustomPainter {
       _drawCrescentMoon(
         canvas,
         Offset(
-          size.width * 0.885,
+          (size.width * 0.885) + (parallaxX * 0.85),
           math.min(size.height * 0.062, 58) + parallaxY,
         ),
         17,
@@ -291,6 +320,7 @@ class _CosmicSkyPainter extends CustomPainter {
     required double windowEnd,
     required Offset startNormalized,
     required Offset endNormalized,
+    required double parallaxX,
     required double parallaxY,
   }) {
     if (cyclePhase < windowStart || cyclePhase > windowEnd) {
@@ -304,11 +334,11 @@ class _CosmicSkyPainter extends CustomPainter {
     if (envelope <= 0.01) return;
 
     final Offset start = Offset(
-      startNormalized.dx * size.width,
+      (startNormalized.dx * size.width) + parallaxX,
       (startNormalized.dy * size.height) + parallaxY,
     );
     final Offset end = Offset(
-      endNormalized.dx * size.width,
+      (endNormalized.dx * size.width) + parallaxX,
       (endNormalized.dy * size.height) + parallaxY,
     );
 
@@ -386,12 +416,13 @@ class _CosmicSkyPainter extends CustomPainter {
     Size size,
     List<Offset> normalizedPoints,
     double lineAlpha,
+    double parallaxX,
     double parallaxY,
   ) {
     final List<Offset> points = normalizedPoints
         .map(
           (Offset p) => Offset(
-            p.dx * size.width,
+            (p.dx * size.width) + parallaxX,
             (p.dy * size.height) + parallaxY,
           ),
         )
@@ -460,6 +491,7 @@ class _CosmicSkyPainter extends CustomPainter {
     return oldDelegate.showMoon != showMoon ||
         oldDelegate.showConstellations != showConstellations ||
         oldDelegate.scrollOffset != scrollOffset ||
+        oldDelegate.horizontalParallax != horizontalParallax ||
         oldDelegate.ambient != ambient;
   }
 }

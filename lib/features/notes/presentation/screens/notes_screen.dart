@@ -12,10 +12,16 @@ import 'note_editor_screen.dart';
 /// filter pills + warm cream `+ Subject` pill, and straight (`0°`) white note
 /// cards.
 class NotesScreen extends StatefulWidget {
-  const NotesScreen({super.key, this.initialSubjects, this.initialNotes});
+  const NotesScreen({
+    super.key,
+    this.initialSubjects,
+    this.initialNotes,
+    this.showBackground = true,
+  });
 
   final List<SubjectItem>? initialSubjects;
   final List<NoteItem>? initialNotes;
+  final bool showBackground;
 
   @override
   State<NotesScreen> createState() => NotesScreenState();
@@ -263,35 +269,28 @@ class NotesScreenState extends State<NotesScreen> {
       return matchesSubject && matchesQuery;
     }).toList();
 
-    return ValueListenableBuilder<double>(
-      valueListenable: _scrollOffsetNotifier,
-      builder: (BuildContext context, double scrollOffset, Widget? child) {
-        return CosmicBackground(
-          scrollOffset: scrollOffset,
-          child: child!,
-        );
-      },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        resizeToAvoidBottomInset: false,
-        body: SafeArea(
-          top: true,
-          bottom: false,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (ScrollNotification notification) {
-              if (notification.metrics.axis == Axis.vertical) {
-                final double next = notification.metrics.pixels;
-                if (_scrollOffsetNotifier.value != next) {
-                  _scrollOffsetNotifier.value = next;
-                }
+    final Widget scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (ScrollNotification notification) {
+            if (widget.showBackground &&
+                notification.metrics.axis == Axis.vertical) {
+              final double next = notification.metrics.pixels;
+              if (_scrollOffsetNotifier.value != next) {
+                _scrollOffsetNotifier.value = next;
               }
-              return false;
-            },
-            child: ListView(
-              controller: _scrollController,
-              primary: false,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 116),
+            }
+            return false;
+          },
+          child: ListView(
+            controller: _scrollController,
+            primary: false,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 116),
             children: <Widget>[
               const _NotesHeader(),
               const SizedBox(height: 16),
@@ -501,9 +500,23 @@ class NotesScreenState extends State<NotesScreen> {
                 ),
             ],
           ),
-          ),
         ),
       ),
+    );
+
+    if (!widget.showBackground) {
+      return scaffold;
+    }
+
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollOffsetNotifier,
+      builder: (BuildContext context, double scrollOffset, Widget? child) {
+        return CosmicBackground(
+          scrollOffset: scrollOffset,
+          child: child!,
+        );
+      },
+      child: scaffold,
     );
   }
 

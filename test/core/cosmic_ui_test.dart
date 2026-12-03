@@ -394,7 +394,7 @@ void main() {
     );
 
     testWidgets(
-      'AppShell 3D deck tab transitions slide/scale over cosmic indigo without resetting Home animations',
+      'AppShell shares one persistent CosmicBackground with horizontal parallax and staggered card depth',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -413,18 +413,30 @@ void main() {
               .first,
         );
         expect(shellScaffold.backgroundColor, AppColors.cosmicGradientBottom);
+
+        // Exactly one shared CosmicBackground sits behind all 4 mounted tabs.
+        expect(find.byType(CosmicBackground), findsOneWidget);
+        CosmicBackground sharedSky() => tester.widget<CosmicBackground>(
+          find.byKey(const ValueKey<String>('app_shell_shared_sky')),
+        );
+        expect(sharedSky().horizontalParallax, 0.0);
+
         expect(find.text('Continue Studying'), findsOneWidget);
         expect(find.text('70%'), findsOneWidget);
 
         await tester.tap(find.text('Notes').last);
-        // Pump start frame, then advance 160ms into the 320ms 3D deck transition.
+        // Pump start frame, then advance 160ms into the 320ms transition.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 160));
         expect(tester.takeException(), isNull);
 
+        // Shared sky drifts horizontally toward -18.0 for tab index 1.
+        expect(sharedSky().horizontalParallax, lessThan(0.0));
+        expect(sharedSky().horizontalParallax, greaterThan(-18.0));
+
         // Verify incoming Notes tab slides from right at full 1.0 opacity
         // and settles in scale while outgoing Home tab recedes left, scales
-        // down, and dims underneath.
+        // down, and fades cleanly over the shared sky.
         final FractionalTranslation incomingSlide =
             tester.widget<FractionalTranslation>(
           find.byKey(const ValueKey<String>('tab_slide_1')),
@@ -454,9 +466,33 @@ void main() {
         expect(outgoingScale.transform.entry(0, 0), lessThan(1.0));
         expect(outgoingScale.transform.entry(0, 0), greaterThanOrEqualTo(0.93));
         expect(outgoingOpacity.opacity, lessThan(1.0));
-        expect(outgoingOpacity.opacity, greaterThanOrEqualTo(0.72));
+
+        // Incoming Notes cards receive staggered horizontal follow-through
+        // depth via CosmicTabTransitionScope (index 1 lags > index 0).
+        final Transform noteCard0Transform = tester.widget<Transform>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey<String>('note_entrance_note-1')),
+                matching: find.byType(Transform),
+              )
+              .first,
+        );
+        final Transform noteCard1Transform = tester.widget<Transform>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey<String>('note_entrance_note-2')),
+                matching: find.byType(Transform),
+              )
+              .first,
+        );
+        expect(noteCard0Transform.transform.getTranslation().x, 0.0);
+        expect(
+          noteCard1Transform.transform.getTranslation().x,
+          greaterThan(0.0),
+        );
 
         await tester.pumpAndSettle();
+        expect(sharedSky().horizontalParallax, -18.0);
         expect(find.text('Your Little\nLibrary'), findsOneWidget);
 
         // Return to Home and verify mastery ring + CosmicEntrance stay settled
@@ -478,6 +514,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 160));
         expect(find.text('70%'), findsOneWidget);
         await tester.pumpAndSettle();
+        expect(sharedSky().horizontalParallax, 0.0);
         expect(find.text('Continue Studying'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

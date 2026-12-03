@@ -39,6 +39,7 @@ class HomeScreen extends StatefulWidget {
     this.decksCount = 4,
     this.learnedCount = 28,
     this.totalCardsCount = 40,
+    this.showBackground = true,
   });
 
   final VoidCallback? onResumeStudy;
@@ -51,6 +52,7 @@ class HomeScreen extends StatefulWidget {
   final int decksCount;
   final int learnedCount;
   final int totalCardsCount;
+  final bool showBackground;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -106,31 +108,24 @@ class _HomeScreenState extends State<HomeScreen> {
             .clamp(0, 100)
         : 0;
 
-    return ValueListenableBuilder<double>(
-      valueListenable: _scrollOffsetNotifier,
-      builder: (BuildContext context, double scrollOffset, Widget? child) {
-        return CosmicBackground(
-          scrollOffset: scrollOffset,
-          child: child!,
-        );
-      },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          bottom: false,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (ScrollNotification notification) {
-              if (notification.metrics.axis == Axis.vertical) {
-                final double next = notification.metrics.pixels;
-                if (_scrollOffsetNotifier.value != next) {
-                  _scrollOffsetNotifier.value = next;
-                }
+    final Widget scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        bottom: false,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (ScrollNotification notification) {
+            if (widget.showBackground &&
+                notification.metrics.axis == Axis.vertical) {
+              final double next = notification.metrics.pixels;
+              if (_scrollOffsetNotifier.value != next) {
+                _scrollOffsetNotifier.value = next;
               }
-              return false;
-            },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
-              children: <Widget>[
+            }
+            return false;
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+            children: <Widget>[
                 _HomeHeader(userName: userName),
                 const SizedBox(height: 18),
 
@@ -375,9 +370,23 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          ),
         ),
       ),
+    );
+
+    if (!widget.showBackground) {
+      return scaffold;
+    }
+
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollOffsetNotifier,
+      builder: (BuildContext context, double scrollOffset, Widget? child) {
+        return CosmicBackground(
+          scrollOffset: scrollOffset,
+          child: child!,
+        );
+      },
+      child: scaffold,
     );
   }
 }
