@@ -74,6 +74,9 @@ class OwliMascotBadge extends StatefulWidget {
 
 class _OwliMascotBadgeState extends State<OwliMascotBadge>
     with TickerProviderStateMixin {
+  static const Duration _floatPeriod = Duration(milliseconds: 2800);
+  static const Duration _orbitPeriod = Duration(seconds: 18);
+
   AnimationController? _floatController;
   AnimationController? _orbitController;
 
@@ -103,28 +106,28 @@ class _OwliMascotBadgeState extends State<OwliMascotBadge>
     if (shouldFloat) {
       _floatController ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 2800),
+        duration: _floatPeriod,
       );
       if (!_floatController!.isAnimating) {
+        _floatController!.value = cosmicAmbientPhase(_floatPeriod);
         _floatController!.repeat();
       }
     } else if (_floatController != null) {
-      _floatController!.stop();
-      _floatController!.value = 0.0;
+      _floatController!.stop(canceled: false);
     }
 
     final bool shouldOrbit = widget.showOrbits && allowAmbient;
     if (shouldOrbit) {
       _orbitController ??= AnimationController(
         vsync: this,
-        duration: const Duration(seconds: 18),
+        duration: _orbitPeriod,
       );
       if (!_orbitController!.isAnimating) {
+        _orbitController!.value = cosmicAmbientPhase(_orbitPeriod);
         _orbitController!.repeat();
       }
     } else if (_orbitController != null) {
-      _orbitController!.stop();
-      _orbitController!.value = 0.0;
+      _orbitController!.stop(canceled: false);
     }
   }
 
@@ -230,7 +233,7 @@ class _OwliMascotBadgeState extends State<OwliMascotBadge>
     }
 
     final AnimationController? floatController = _floatController;
-    if (floatController != null && floatController.isAnimating) {
+    if (floatController != null) {
       content = AnimatedBuilder(
         animation: floatController,
         child: content,

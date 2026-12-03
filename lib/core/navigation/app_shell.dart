@@ -187,7 +187,7 @@ class _AppShellState extends State<AppShell>
                 return Offstage(
                   offstage: !isVisible,
                   child: TickerMode(
-                    enabled: isCurrent,
+                    enabled: isVisible,
                     child: IgnorePointer(
                       ignoring: !isCurrent,
                       child: Opacity(

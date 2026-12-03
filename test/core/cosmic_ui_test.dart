@@ -562,5 +562,58 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'OwliMascotBadge.header preserves float phase without snapping when TickerMode toggles',
+      (WidgetTester tester) async {
+        final double phase = cosmicAmbientPhase(
+          const Duration(milliseconds: 2800),
+        );
+        expect(phase, greaterThanOrEqualTo(0.0));
+        expect(phase, lessThan(1.0));
+
+        Widget buildHarness({required bool enabled}) {
+          return MaterialApp(
+            home: TickerMode(
+              enabled: enabled,
+              child: const CosmicBackground(
+                enableAmbientMotion: true,
+                child: Center(
+                  child: OwliMascotBadge.header(enableAmbientMotion: true),
+                ),
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(buildHarness(enabled: true));
+        // Advance ~700ms (quarter of 2800ms cycle) so vertical offset is non-zero.
+        await tester.pump(const Duration(milliseconds: 700));
+
+        double currentFloatDy() {
+          final Transform floatTransform = tester.widget<Transform>(
+            find
+                .descendant(
+                  of: find.byType(OwliMascotBadge),
+                  matching: find.byType(Transform),
+                )
+                .first,
+          );
+          return floatTransform.transform.getTranslation().y;
+        }
+
+        final double dyBeforePause = currentFloatDy();
+
+        // Pausing TickerMode must hold the current vertical float position (no snap to 0).
+        await tester.pumpWidget(buildHarness(enabled: false));
+        await tester.pump();
+        expect(currentFloatDy(), closeTo(dyBeforePause, 1e-6));
+
+        // Resuming TickerMode continues cleanly without throwing.
+        await tester.pumpWidget(buildHarness(enabled: true));
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

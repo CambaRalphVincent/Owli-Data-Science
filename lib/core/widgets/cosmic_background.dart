@@ -40,6 +40,8 @@ class CosmicBackground extends StatefulWidget {
 
 class _CosmicBackgroundState extends State<CosmicBackground>
     with SingleTickerProviderStateMixin {
+  static const Duration _ambientPeriod = Duration(milliseconds: 10800);
+
   AnimationController? _ambientController;
 
   @override
@@ -66,14 +68,14 @@ class _CosmicBackgroundState extends State<CosmicBackground>
       // 10.8s cycle = 3 seamless 3.6s star-twinkle loops + 2 spaced comet sweeps.
       _ambientController ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 10800),
+        duration: _ambientPeriod,
       );
       if (!_ambientController!.isAnimating) {
+        _ambientController!.value = cosmicAmbientPhase(_ambientPeriod);
         _ambientController!.repeat();
       }
     } else if (_ambientController != null) {
-      _ambientController!.stop();
-      _ambientController!.value = 0.0;
+      _ambientController!.stop(canceled: false);
     }
   }
 

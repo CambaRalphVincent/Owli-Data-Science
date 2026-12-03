@@ -5,6 +5,19 @@
 bool get isRunningInFlutterTest =>
     WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+final Stopwatch _cosmicAmbientClock = Stopwatch()..start();
+
+/// Returns a continuous normalized `[0.0, 1.0)` phase for an ambient loop of
+/// [period], anchored to a shared monotonic clock so ambient animations across
+/// different tabs (such as header Owli mascots, orbital rings, and sky
+/// starfields) remain seamlessly in phase when switching pages.
+double cosmicAmbientPhase(Duration period) {
+  final int periodMicros = period.inMicroseconds;
+  if (periodMicros <= 0) return 0.0;
+  return (_cosmicAmbientClock.elapsedMicroseconds % periodMicros) /
+      periodMicros;
+}
+
 /// Determines whether repeating ambient cosmic animations (such as star
 /// twinkle or header mascot float) should run for [context].
 ///
