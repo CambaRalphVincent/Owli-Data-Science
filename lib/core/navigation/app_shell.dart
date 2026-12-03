@@ -39,7 +39,7 @@ class _AppShellState extends State<AppShell>
       GlobalKey<DeckLibraryScreenState>();
 
   late final AnimationController _tabController;
-  late final Animation<double> _tabAnimation;
+  late final CurvedAnimation _tabAnimation;
 
   @override
   void initState() {
@@ -73,6 +73,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    _tabAnimation.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -147,6 +148,7 @@ class _AppShellState extends State<AppShell>
     ];
 
     return Scaffold(
+      backgroundColor: AppColors.cosmicGradientBottom,
       extendBody: true,
       body: PageStorage(
         bucket: _pageStorageBucket,
@@ -156,6 +158,8 @@ class _AppShellState extends State<AppShell>
             final double t = _tabAnimation.value;
             final bool isTransitioning =
                 _tabController.isAnimating && _previousIndex != _index;
+            final int topIndex =
+                _index > _previousIndex ? _index : _previousIndex;
 
             return Stack(
               fit: StackFit.expand,
@@ -167,25 +171,17 @@ class _AppShellState extends State<AppShell>
                 double opacity = 1.0;
                 double dx = 0.0;
 
-                if (isTransitioning) {
+                if (isTransitioning && isVisible && i == topIndex) {
+                  // Keep the lower tab fully opaque & stationary underneath
+                  // while the upper tab cross-fades and glides ±14px on top,
+                  // eliminating any translucent gap or edge flash.
                   if (isCurrent) {
                     opacity = t.clamp(0.0, 1.0);
                     dx = _slideDirection * 14.0 * (1.0 - t);
-                  } else if (isOutgoing) {
+                  } else {
                     opacity = (1.0 - t).clamp(0.0, 1.0);
                     dx = -_slideDirection * 14.0 * t;
                   }
-                }
-
-                Widget tabChild = tabs[i];
-                if (isTransitioning && isVisible) {
-                  tabChild = Opacity(
-                    opacity: opacity,
-                    child: Transform.translate(
-                      offset: Offset(dx, 0),
-                      child: tabChild,
-                    ),
-                  );
                 }
 
                 return Offstage(
@@ -194,7 +190,13 @@ class _AppShellState extends State<AppShell>
                     enabled: isCurrent,
                     child: IgnorePointer(
                       ignoring: !isCurrent,
-                      child: tabChild,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: Transform.translate(
+                          offset: Offset(dx, 0),
+                          child: tabs[i],
+                        ),
+                      ),
                     ),
                   ),
                 );

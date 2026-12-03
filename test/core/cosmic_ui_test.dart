@@ -363,7 +363,7 @@ void main() {
     );
 
     testWidgets(
-      'AppShell smooth tab transitions animate and settle across tabs',
+      'AppShell smooth tab transitions use cosmic indigo backdrop and do not reset Home animations',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -373,7 +373,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final Scaffold shellScaffold = tester.widget<Scaffold>(
+          find
+              .descendant(
+                of: find.byType(AppShell),
+                matching: find.byType(Scaffold),
+              )
+              .first,
+        );
+        expect(shellScaffold.backgroundColor, AppColors.cosmicGradientBottom);
         expect(find.text('Continue Studying'), findsOneWidget);
+        expect(find.text('70%'), findsOneWidget);
 
         await tester.tap(find.text('Notes').last);
         // Pump mid-transition frame (110ms of 220ms).
@@ -383,8 +393,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Your Little\nLibrary'), findsOneWidget);
 
+        // Return to Home and verify mastery ring + CosmicEntrance stay settled
+        // immediately on the very first frame (no reset back to 0% or 0 opacity).
         await tester.tap(find.text('Home').last);
+        await tester.pump();
+        expect(find.text('70%'), findsOneWidget);
+
+        final Opacity homeHeroEntranceOpacity = tester.widget<Opacity>(
+          find
+              .descendant(
+                of: find.byType(CosmicEntrance).first,
+                matching: find.byType(Opacity),
+              )
+              .first,
+        );
+        expect(homeHeroEntranceOpacity.opacity, 1.0);
+
         await tester.pump(const Duration(milliseconds: 110));
+        expect(find.text('70%'), findsOneWidget);
         await tester.pumpAndSettle();
         expect(find.text('Continue Studying'), findsOneWidget);
         expect(tester.takeException(), isNull);

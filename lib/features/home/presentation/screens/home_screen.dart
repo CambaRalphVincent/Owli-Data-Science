@@ -622,7 +622,7 @@ class _ProgressStatPill extends StatelessWidget {
   }
 }
 
-class _SegmentedMasteryRing extends StatelessWidget {
+class _SegmentedMasteryRing extends StatefulWidget {
   const _SegmentedMasteryRing({
     required this.percent,
     required this.size,
@@ -632,25 +632,68 @@ class _SegmentedMasteryRing extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final double targetPercent = percent.clamp(0, 100).toDouble();
+  State<_SegmentedMasteryRing> createState() => _SegmentedMasteryRingState();
+}
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: targetPercent),
+class _SegmentedMasteryRingState extends State<_SegmentedMasteryRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curvedAnimation;
+  late Tween<double> _percentTween;
+
+  double get _clampedTarget => widget.percent.clamp(0, 100).toDouble();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
       duration: const Duration(milliseconds: 700),
+    );
+    _curvedAnimation = CurvedAnimation(
+      parent: _controller,
       curve: Curves.easeOutCubic,
-      builder: (BuildContext context, double animatedPercent, Widget? _) {
+    );
+    _percentTween = Tween<double>(begin: 0.0, end: _clampedTarget);
+    _controller.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SegmentedMasteryRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final double oldTarget = oldWidget.percent.clamp(0, 100).toDouble();
+    final double newTarget = _clampedTarget;
+    if (oldTarget != newTarget) {
+      final double currentValue = _percentTween.evaluate(_curvedAnimation);
+      _percentTween = Tween<double>(begin: currentValue, end: newTarget);
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curvedAnimation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _curvedAnimation,
+      builder: (BuildContext context, Widget? _) {
+        final double animatedPercent = _percentTween.evaluate(_curvedAnimation);
         final double progress = (animatedPercent / 100.0).clamp(0.0, 1.0);
         final int displayedPercent = animatedPercent.round().clamp(0, 100);
 
         return SizedBox(
-          width: size,
-          height: size,
+          width: widget.size,
+          height: widget.size,
           child: Stack(
             alignment: Alignment.center,
             children: <Widget>[
               CustomPaint(
-                size: Size.square(size),
+                size: Size.square(widget.size),
                 painter: _MasteryRingPainter(progress: progress),
               ),
               Column(

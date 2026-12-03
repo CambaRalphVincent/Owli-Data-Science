@@ -29,8 +29,9 @@ bool shouldRunCosmicAmbientMotion(
 
 /// Finite staggered card entrance (`320ms` + `45ms` per index, capped at 6
 /// items) that gently fades (`0.0 -> 1.0`) and slides (`Offset(0, 14) -> 0`)
-/// cards in on mount using pure Flutter [TweenAnimationBuilder].
-class CosmicEntrance extends StatelessWidget {
+/// cards in once on initial mount and stays settled across rebuilds and tab
+/// switches.
+class CosmicEntrance extends StatefulWidget {
   const CosmicEntrance({
     super.key,
     required this.child,
@@ -47,27 +48,57 @@ class CosmicEntrance extends StatelessWidget {
   static const int _maxStaggerIndex = 5; // 6 items: indices 0..5
 
   @override
-  Widget build(BuildContext context) {
-    final int clampedIndex = index.clamp(0, _maxStaggerIndex);
-    final int delayMs = clampedIndex * _staggerStepMs;
-    final int totalMs = _baseDurationMs + delayMs;
+  State<CosmicEntrance> createState() => _CosmicEntranceState();
+}
+
+class _CosmicEntranceState extends State<CosmicEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    final int clampedIndex =
+        widget.index.clamp(0, CosmicEntrance._maxStaggerIndex);
+    final int delayMs = clampedIndex * CosmicEntrance._staggerStepMs;
+    final int totalMs = CosmicEntrance._baseDurationMs + delayMs;
     final double startFraction = delayMs / totalMs;
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: 1.0),
+    _controller = AnimationController(
+      vsync: this,
       duration: Duration(milliseconds: totalMs),
+    );
+    _animation = CurvedAnimation(
+      parent: _controller,
       curve: Interval(
         startFraction,
         1.0,
         curve: Curves.easeOutCubic,
       ),
-      child: child,
-      builder: (BuildContext context, double value, Widget? animatedChild) {
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      child: widget.child,
+      builder: (BuildContext context, Widget? animatedChild) {
+        final double value = _animation.value;
         final double clampedOpacity = value.clamp(0.0, 1.0);
         return Opacity(
           opacity: clampedOpacity,
           child: Transform.translate(
-            offset: Offset(0, slideOffsetY * (1.0 - value)),
+            offset: Offset(0, widget.slideOffsetY * (1.0 - value)),
             child: animatedChild,
           ),
         );
