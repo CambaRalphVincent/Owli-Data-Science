@@ -358,5 +358,57 @@ void main() {
       expect(releasedScale.scale, 1.0);
       expect(tapped, isTrue);
     });
+
+    testWidgets(
+      'CosmicCard shimmer sweep and CosmicBackground scrollOffset settle cleanly',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: CosmicBackground(
+              scrollOffset: 120.0,
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: Center(
+                  child: CosmicCard(
+                    enableShimmer: true,
+                    child: Text('Shimmer Hero'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Mid-sweep frame paints without errors.
+        await tester.pump(const Duration(milliseconds: 550));
+        expect(find.text('Shimmer Hero'), findsOneWidget);
+
+        // Settles cleanly after finite 1100ms sweep.
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'CosmicBackground comets and OwliMascotBadge orbits advance when explicitly enabled',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: CosmicBackground(
+              enableAmbientMotion: true,
+              child: Center(
+                child: OwliMascotBadge.header(enableAmbientMotion: true),
+              ),
+            ),
+          ),
+        );
+
+        // Pump through comet window (~18% of 10.8s cycle) and orbit rotation.
+        await tester.pump(const Duration(milliseconds: 1900));
+        expect(find.byType(CosmicBackground), findsOneWidget);
+        expect(find.byType(OwliMascotBadge), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

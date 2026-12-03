@@ -24,6 +24,7 @@ class NotesScreen extends StatefulWidget {
 class NotesScreenState extends State<NotesScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier<double>(0.0);
 
   late final List<SubjectItem> _subjects = List<SubjectItem>.of(
     widget.initialSubjects ?? _defaultSubjects(),
@@ -77,6 +78,7 @@ class NotesScreenState extends State<NotesScreen> {
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
+    _scrollOffsetNotifier.dispose();
     super.dispose();
   }
 
@@ -261,18 +263,35 @@ class NotesScreenState extends State<NotesScreen> {
       return matchesSubject && matchesQuery;
     }).toList();
 
-    return CosmicBackground(
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollOffsetNotifier,
+      builder: (BuildContext context, double scrollOffset, Widget? child) {
+        return CosmicBackground(
+          scrollOffset: scrollOffset,
+          child: child!,
+        );
+      },
       child: Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: false,
         body: SafeArea(
           top: true,
           bottom: false,
-          child: ListView(
-            controller: _scrollController,
-            primary: false,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 116),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (ScrollNotification notification) {
+              if (notification.metrics.axis == Axis.vertical) {
+                final double next = notification.metrics.pixels;
+                if (_scrollOffsetNotifier.value != next) {
+                  _scrollOffsetNotifier.value = next;
+                }
+              }
+              return false;
+            },
+            child: ListView(
+              controller: _scrollController,
+              primary: false,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 116),
             children: <Widget>[
               const _NotesHeader(),
               const SizedBox(height: 16),
@@ -481,6 +500,7 @@ class NotesScreenState extends State<NotesScreen> {
                   (int index) => _buildNoteCard(filteredNotes[index], index),
                 ),
             ],
+          ),
           ),
         ),
       ),

@@ -13,6 +13,9 @@ import 'cosmic_motion.dart';
 ///
 /// - [OwliMascotBadge.header] gently floats vertically (`±3.5px`, `2.8s` sine
 ///   wave) on real devices while staying idle in widget tests.
+/// - When [showOrbits] is `true` and ambient motion is active on real devices,
+///   the concentric orbital rings and gold/orchid dots slowly counter-rotate
+///   (`~18s` full revolution) around the upright Owli emblem.
 /// - [OwliMascotBadge.modal] plays a finite `420ms` `Curves.easeOutBack`
 ///   spring pop-in when mounted.
 class OwliMascotBadge extends StatefulWidget {
@@ -58,7 +61,7 @@ class OwliMascotBadge extends StatefulWidget {
   final bool showWhiteBorder;
   final bool showOrbits;
 
-  /// Optional override for ambient floating motion on [OwliMascotBadge.header].
+  /// Optional override for ambient floating and orbital rotation.
   /// Defaults to `false` inside widget tests and `true` on real devices.
   final bool? enableAmbientMotion;
 
@@ -70,32 +73,33 @@ class OwliMascotBadge extends StatefulWidget {
 }
 
 class _OwliMascotBadgeState extends State<OwliMascotBadge>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   AnimationController? _floatController;
+  AnimationController? _orbitController;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncFloatController();
+    _syncAmbientControllers();
   }
 
   @override
   void didUpdateWidget(covariant OwliMascotBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget._animateFloat != widget._animateFloat ||
+        oldWidget.showOrbits != widget.showOrbits ||
         oldWidget.enableAmbientMotion != widget.enableAmbientMotion) {
-      _syncFloatController();
+      _syncAmbientControllers();
     }
   }
 
-  void _syncFloatController() {
-    final bool shouldFloat =
-        widget._animateFloat &&
-        shouldRunCosmicAmbientMotion(
-          context,
-          enableAmbientMotion: widget.enableAmbientMotion,
-        );
+  void _syncAmbientControllers() {
+    final bool allowAmbient = shouldRunCosmicAmbientMotion(
+      context,
+      enableAmbientMotion: widget.enableAmbientMotion,
+    );
 
+    final bool shouldFloat = widget._animateFloat && allowAmbient;
     if (shouldFloat) {
       _floatController ??= AnimationController(
         vsync: this,
@@ -108,11 +112,26 @@ class _OwliMascotBadgeState extends State<OwliMascotBadge>
       _floatController!.stop();
       _floatController!.value = 0.0;
     }
+
+    final bool shouldOrbit = widget.showOrbits && allowAmbient;
+    if (shouldOrbit) {
+      _orbitController ??= AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 18),
+      );
+      if (!_orbitController!.isAnimating) {
+        _orbitController!.repeat();
+      }
+    } else if (_orbitController != null) {
+      _orbitController!.stop();
+      _orbitController!.value = 0.0;
+    }
   }
 
   @override
   void dispose() {
     _floatController?.dispose();
+    _orbitController?.dispose();
     super.dispose();
   }
 
@@ -180,7 +199,11 @@ class _OwliMascotBadgeState extends State<OwliMascotBadge>
           children: <Widget>[
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(painter: _OrbitRingsPainter()),
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _OrbitRingsPainter(rotation: _orbitController),
+                  ),
+                ),
               ),
             ),
             badgeCore,
@@ -230,10 +253,21 @@ class _OwliMascotBadgeState extends State<OwliMascotBadge>
 }
 
 class _OrbitRingsPainter extends CustomPainter {
+  const _OrbitRingsPainter({this.rotation}) : super(repaint: rotation);
+
+  final Animation<double>? rotation;
+
+  // Resting angles matching the Figma mockups (gold upper-right, orchid lower-left).
+  static const double _goldBaseAngle = -0.71;
+  static const double _orchidBaseAngle = 2.52;
+
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = size.center(Offset.zero);
     final double maxR = size.shortestSide * 0.49;
+    final double innerR = maxR * 0.84;
+    final double phase = rotation?.value ?? 0.0;
+    final double fullTurn = phase * math.pi * 2;
 
     final Paint outerOrbit = Paint()
       ..color = Colors.white.withValues(alpha: 0.16)
@@ -245,23 +279,64 @@ class _OrbitRingsPainter extends CustomPainter {
       ..strokeWidth = 1.0;
 
     canvas.drawCircle(center, maxR, outerOrbit);
-    canvas.drawCircle(center, maxR * 0.84, innerOrbit);
+    canvas.drawCircle(center, innerR, innerOrbit);
 
-    // Subtle orbiting accent dots (gold upper-right, orchid lower-left).
-    canvas.drawCircle(
-      Offset(center.dx + maxR * 0.68, center.dy - maxR * 0.58),
-      3.4,
-      Paint()..color = AppColors.goldAccent,
+    // Counter-rotating luminous orbital arc highlights.
+    final double outerArcAngle = _orchidBaseAngle - fullTurn;
+    final double innerArcAngle = _goldBaseAngle + fullTurn;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: maxR),
+      outerArcAngle - 0.65,
+      1.1,
+      false,
+      Paint()
+        ..color = AppColors.orchidPink.withValues(alpha: 0.42)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(
-      Offset(center.dx - maxR * 0.70, center.dy + maxR * 0.50),
-      3.0,
-      Paint()..color = AppColors.orchidPink,
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: innerR),
+      innerArcAngle - 0.55,
+      0.95,
+      false,
+      Paint()
+        ..color = AppColors.goldAccent.withValues(alpha: 0.48)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round,
     );
+
+    // Orbiting accent dots (gold clockwise on inner ring, orchid counter-clockwise on outer ring).
+    final Offset goldPos = Offset(
+      center.dx + (innerR * math.cos(innerArcAngle)),
+      center.dy + (innerR * math.sin(innerArcAngle)),
+    );
+    final Offset orchidPos = Offset(
+      center.dx + (maxR * math.cos(outerArcAngle)),
+      center.dy + (maxR * math.sin(outerArcAngle)),
+    );
+
+    canvas.drawCircle(
+      goldPos,
+      5.2,
+      Paint()..color = AppColors.goldAccent.withValues(alpha: 0.24),
+    );
+    canvas.drawCircle(goldPos, 3.4, Paint()..color = AppColors.goldAccent);
+
+    canvas.drawCircle(
+      orchidPos,
+      4.8,
+      Paint()..color = AppColors.orchidPink.withValues(alpha: 0.24),
+    );
+    canvas.drawCircle(orchidPos, 3.0, Paint()..color = AppColors.orchidPink);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _OrbitRingsPainter oldDelegate) {
+    return oldDelegate.rotation != rotation;
+  }
 }
 
 class _OwliFallbackEmblem extends StatelessWidget {

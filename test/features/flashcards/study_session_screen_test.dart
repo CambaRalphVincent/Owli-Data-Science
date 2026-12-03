@@ -575,4 +575,55 @@ void main() {
       );
     });
   });
+
+  group('Swipe-to-Rate Flashcards', () {
+    testWidgets(
+      'swiping right on back rates Got It, swiping left rates Still Learning, and short drag springs back',
+      (WidgetTester tester) async {
+        await pumpStudyScreen(tester);
+
+        // Flip card 1 to BACK.
+        await tapControl(tester, 'toggle_answer_button');
+        expect(session.isAnswerVisible, isTrue);
+
+        final Finder cardFinder = find.byKey(const ValueKey('study_flashcard'));
+
+        // Short drag (< 95px) reveals badge mid-drag then springs back without rating.
+        final TestGesture shortDrag = await tester.startGesture(
+          tester.getCenter(cardFinder),
+        );
+        await shortDrag.moveBy(const Offset(24, 0));
+        await tester.pump();
+        await shortDrag.moveBy(const Offset(36, 0));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('swipe_got_it_badge')),
+          findsOneWidget,
+        );
+        await shortDrag.up();
+        await tester.pumpAndSettle();
+
+        expect(session.reviewedCards, 0);
+        expect(session.currentCardNumber, 1);
+
+        // Swipe right past threshold (> 95px) rates card 1 Got It.
+        await tester.drag(cardFinder, const Offset(140, 0));
+        await tester.pumpAndSettle();
+
+        expect(session.gotItCount, 1);
+        expect(session.results['card_001'], StudyResult.gotIt);
+        expect(session.currentCardNumber, 2);
+
+        // Flip card 2 to BACK, then swipe left past threshold (< -95px) -> Still Learning.
+        await tapControl(tester, 'toggle_answer_button');
+        await tester.drag(cardFinder, const Offset(-140, 0));
+        await tester.pumpAndSettle();
+
+        expect(session.stillLearningCount, 1);
+        expect(session.results['card_002'], StudyResult.stillLearning);
+        expect(session.isCompleted, isTrue);
+        expect(find.text('Session Complete!'), findsOneWidget);
+      },
+    );
+  });
 }

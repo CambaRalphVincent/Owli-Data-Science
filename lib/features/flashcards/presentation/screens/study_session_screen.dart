@@ -32,9 +32,16 @@ class StudySessionScreen extends StatefulWidget {
   State<StudySessionScreen> createState() => _StudySessionScreenState();
 }
 
-class _StudySessionScreenState extends State<StudySessionScreen> {
+class _StudySessionScreenState extends State<StudySessionScreen>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   _SessionSaveState _saveState = _SessionSaveState.idle;
+
+  static const double _swipeRateThreshold = 95.0;
+
+  late final AnimationController _swipeResetController;
+  Animation<double>? _swipeResetAnimation;
+  double _dragOffsetX = 0.0;
 
   bool get _canLeaveSession =>
       _saveState != _SessionSaveState.saving &&
@@ -43,9 +50,47 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   StudySessionController get session => widget.session;
 
   @override
+  void initState() {
+    super.initState();
+    _swipeResetController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+      final Animation<double>? anim = _swipeResetAnimation;
+      if (anim != null && mounted) {
+        setState(() {
+          _dragOffsetX = anim.value;
+        });
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _swipeResetController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _resetSwipeOffsetImmediate() {
+    _swipeResetController.stop();
+    _swipeResetAnimation = null;
+    _dragOffsetX = 0.0;
+  }
+
+  void _springCardBackToCenter() {
+    if (_dragOffsetX == 0.0) return;
+    _swipeResetController.stop();
+    _swipeResetAnimation = Tween<double>(
+      begin: _dragOffsetX,
+      end: 0.0,
+    ).animate(
+      CurvedAnimation(
+        parent: _swipeResetController,
+        curve: Curves.easeOutBack,
+      ),
+    );
+    _swipeResetController.forward(from: 0.0);
   }
 
   void _scrollToTop() {
@@ -60,6 +105,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     }
 
     setState(() {
+      _resetSwipeOffsetImmediate();
       session.toggleAnswer();
     });
   }
@@ -72,6 +118,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     }
 
     setState(() {
+      _resetSwipeOffsetImmediate();
       session.rateCurrentCard(cardId: cardId, result: result);
     });
 
@@ -138,6 +185,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     }
 
     setState(() {
+      _resetSwipeOffsetImmediate();
       session.restart();
       _saveState = _SessionSaveState.idle;
     });
@@ -222,18 +270,8 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
 
         const SizedBox(height: 16),
 
-        // Rounded gold-on-translucent progress bar.
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-          child: LinearProgressIndicator(
-            value: session.progress,
-            minHeight: 8,
-            backgroundColor: Colors.white.withValues(alpha: 0.2),
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              AppColors.goldAccent,
-            ),
-          ),
-        ),
+        // Animated glowing gold-to-orchid particle progress pill.
+        _GlowingCosmicProgressBar(value: session.progress),
 
         const SizedBox(height: 18),
 
@@ -363,59 +401,110 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     );
     final double flipDirection = isAnswerVisible ? 1.0 : -1.0;
 
-    return KeyedSubtree(
-      key: const ValueKey('study_flashcard'),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 320),
-        reverseDuration: const Duration(milliseconds: 320),
-        switchInCurve: Curves.easeInOutCubic,
-        switchOutCurve: Curves.easeInOutCubic,
-        transitionBuilder: (Widget child, Animation<double> animation) {
-          final bool isIncoming = child.key == currentFaceKey;
+    final double normalizedDrag =
+        (_dragOffsetX / _swipeRateThreshold).clamp(-1.5, 1.5);
+    final double swipeTilt = (normalizedDrag * 0.11).clamp(-0.18, 0.18);
+    final double swipeStrength =
+        (_dragOffsetX.abs() / _swipeRateThreshold).clamp(0.0, 1.0);
+    final bool draggingGotIt = isAnswerVisible && _dragOffsetX > 8.0;
+    final bool draggingStillLearning = isAnswerVisible && _dragOffsetX < -8.0;
 
-          return AnimatedBuilder(
-            animation: animation,
-            child: child,
-            builder: (BuildContext context, Widget? faceChild) {
-              final double value = animation.value;
-              // Hide each face past the 90° midpoint so neither side ever
-              // mirrors its text.
-              if (value < 0.5) {
-                return const SizedBox.shrink();
+    final Widget switcher = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 320),
+      switchInCurve: Curves.easeInOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      transitionBuilder: (Widget child, Animation<double> animation) {
+        final bool isIncoming = child.key == currentFaceKey;
+
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (BuildContext context, Widget? faceChild) {
+            final double value = animation.value;
+            // Hide each face past the 90° midpoint so neither side ever
+            // mirrors its text.
+            if (value < 0.5) {
+              return const SizedBox.shrink();
+            }
+
+            final double halfTurnAngle = (1.0 - value) * math.pi;
+            final double signedAngle = isIncoming
+                ? flipDirection * halfTurnAngle
+                : -flipDirection * halfTurnAngle;
+
+            final Matrix4 matrix = Matrix4.identity()
+              ..setEntry(3, 2, 0.0012)
+              ..rotateY(signedAngle);
+
+            return Transform(
+              alignment: Alignment.center,
+              transform: matrix,
+              child: faceChild,
+            );
+          },
+        );
+      },
+      layoutBuilder: (Widget? currentChild, List<Widget> previousChildren) {
+        return Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            ...previousChildren,
+            ?currentChild,
+          ],
+        );
+      },
+      child: _buildFlashcardFace(
+        key: currentFaceKey,
+        card: card,
+        isAnswerVisible: isAnswerVisible,
+        draggingGotIt: draggingGotIt,
+        draggingStillLearning: draggingStillLearning,
+        swipeStrength: swipeStrength,
+      ),
+    );
+
+    final Widget interactiveCard = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: isAnswerVisible
+          ? (_) {
+              _swipeResetController.stop();
+              _swipeResetAnimation = null;
+            }
+          : null,
+      onHorizontalDragUpdate: isAnswerVisible
+          ? (DragUpdateDetails details) {
+              setState(() {
+                _dragOffsetX += details.delta.dx;
+              });
+            }
+          : null,
+      onHorizontalDragEnd: isAnswerVisible
+          ? (_) {
+              if (_dragOffsetX > _swipeRateThreshold) {
+                _rateCard(card.id, StudyResult.gotIt);
+              } else if (_dragOffsetX < -_swipeRateThreshold) {
+                _rateCard(card.id, StudyResult.stillLearning);
+              } else {
+                _springCardBackToCenter();
               }
-
-              final double halfTurnAngle = (1.0 - value) * math.pi;
-              final double signedAngle = isIncoming
-                  ? flipDirection * halfTurnAngle
-                  : -flipDirection * halfTurnAngle;
-
-              final Matrix4 matrix = Matrix4.identity()
-                ..setEntry(3, 2, 0.0012)
-                ..rotateY(signedAngle);
-
-              return Transform(
-                alignment: Alignment.center,
-                transform: matrix,
-                child: faceChild,
-              );
-            },
-          );
-        },
-        layoutBuilder: (Widget? currentChild, List<Widget> previousChildren) {
-          return Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              ...previousChildren,
-              ?currentChild,
-            ],
-          );
-        },
-        child: _buildFlashcardFace(
-          key: currentFaceKey,
-          card: card,
-          isAnswerVisible: isAnswerVisible,
+            }
+          : null,
+      onHorizontalDragCancel: isAnswerVisible ? _springCardBackToCenter : null,
+      child: Transform.translate(
+        offset: isAnswerVisible
+            ? Offset(_dragOffsetX, _dragOffsetX.abs() * 0.05)
+            : Offset.zero,
+        child: Transform.rotate(
+          angle: isAnswerVisible ? swipeTilt : 0.0,
+          child: switcher,
         ),
       ),
+    );
+
+    return KeyedSubtree(
+      key: const ValueKey('study_flashcard'),
+      child: interactiveCard,
     );
   }
 
@@ -423,8 +512,14 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     required Key key,
     required Flashcard card,
     required bool isAnswerVisible,
+    required bool draggingGotIt,
+    required bool draggingStillLearning,
+    required double swipeStrength,
   }) {
     final BorderRadius radius = BorderRadius.circular(AppSpacing.radiusCard);
+    final Color? glowColor = draggingGotIt
+        ? AppColors.positiveMint
+        : (draggingStillLearning ? AppColors.goldAccent : null);
 
     return DecoratedBox(
       key: key,
@@ -439,7 +534,12 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
             : null,
         color: isAnswerVisible ? null : AppColors.cardSurface,
         border: isAnswerVisible
-            ? Border.all(color: Colors.white, width: 2.2)
+            ? Border.all(
+                color: glowColor != null
+                    ? Color.lerp(Colors.white, glowColor, swipeStrength * 0.85)!
+                    : Colors.white,
+                width: glowColor != null ? 2.8 : 2.2,
+              )
             : null,
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -447,6 +547,12 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
             blurRadius: 24,
             offset: const Offset(0, 12),
           ),
+          if (glowColor != null)
+            BoxShadow(
+              color: glowColor.withValues(alpha: 0.42 * swipeStrength),
+              blurRadius: 28,
+              spreadRadius: 2,
+            ),
         ],
       ),
       child: Material(
@@ -456,131 +562,174 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         child: InkWell(
           borderRadius: radius,
           onTap: _toggleAnswer,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: double.infinity,
-              minHeight: 350,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 30),
-              child: isAnswerVisible
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.cardSurface,
-                            borderRadius: BorderRadius.circular(
-                              AppSpacing.radiusPill,
+          child: Stack(
+            children: <Widget>[
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: double.infinity,
+                  minHeight: 350,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 26,
+                    vertical: 30,
+                  ),
+                  child: isAnswerVisible
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.cardSurface,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusPill,
+                                ),
+                              ),
+                              child: const Text(
+                                'BACK',
+                                style: TextStyle(
+                                  color: AppColors.primaryPurple,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
                             ),
-                          ),
-                          child: const Text(
-                            'BACK',
-                            style: TextStyle(
-                              color: AppColors.primaryPurple,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
+                            const SizedBox(height: 22),
+                            Text(
+                              card.front,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.35,
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        Text(
-                          card.front,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Container(
-                          width: 56,
-                          height: 3.5,
-                          decoration: BoxDecoration(
-                            color: AppColors.goldAccent,
-                            borderRadius: BorderRadius.circular(
-                              AppSpacing.radiusPill,
+                            const SizedBox(height: 20),
+                            Container(
+                              width: 56,
+                              height: 3.5,
+                              decoration: BoxDecoration(
+                                color: AppColors.goldAccent,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusPill,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          card.back,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            height: 1.25,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 36),
-                        Text(
-                          'Flip back to question',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.88),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.softLavender,
-                            borderRadius: BorderRadius.circular(
-                              AppSpacing.radiusPill,
+                            const SizedBox(height: 24),
+                            Text(
+                              card.back,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                                letterSpacing: -0.3,
+                              ),
                             ),
-                          ),
-                          child: const Text(
-                            'FRONT',
-                            style: TextStyle(
-                              color: AppColors.primaryPurple,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
+                            const SizedBox(height: 36),
+                            Text(
+                              'Flip back to question',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.88),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.softLavender,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusPill,
+                                ),
+                              ),
+                              child: const Text(
+                                'FRONT',
+                                style: TextStyle(
+                                  color: AppColors.primaryPurple,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 34),
+                            Text(
+                              card.front,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.deepPlum,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 44),
+                            const Text(
+                              'Tap card to reveal answer',
+                              style: TextStyle(
+                                color: AppColors.mutedPlum,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 34),
-                        Text(
-                          card.front,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: AppColors.deepPlum,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            height: 1.25,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 44),
-                        const Text(
-                          'Tap card to reveal answer',
-                          style: TextStyle(
-                            color: AppColors.mutedPlum,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                ),
+              ),
+              if (draggingGotIt)
+                Positioned(
+                  left: 16,
+                  top: 16,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: swipeStrength,
+                      child: _SwipeDecisionBadge(
+                        key: const ValueKey('swipe_got_it_badge'),
+                        label: 'Got It',
+                        icon: Icons.check_rounded,
+                        backgroundColor: AppColors.cardSurface,
+                        accentColor: AppColors.positiveMint,
+                        textColor: AppColors.deepPlum,
+                      ),
                     ),
-            ),
+                  ),
+                ),
+              if (draggingStillLearning)
+                Positioned(
+                  right: 16,
+                  top: 16,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: swipeStrength,
+                      child: _SwipeDecisionBadge(
+                        key: const ValueKey('swipe_still_learning_badge'),
+                        label: 'Still Learning',
+                        icon: Icons.refresh_rounded,
+                        backgroundColor: AppColors.warmCream,
+                        accentColor: AppColors.warmCreamForeground,
+                        textColor: AppColors.warmCreamForeground,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -642,9 +791,10 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         ),
         const SizedBox(height: 22),
 
-        // White CosmicCard with segmented mastery ring + 3 stat tiles.
+        // White CosmicCard with segmented mastery ring + 3 stat tiles + shimmer.
         CosmicCard(
           showBackPlate: true,
+          enableShimmer: true,
           padding: const EdgeInsets.fromLTRB(18, 26, 18, 22),
           child: Column(
             children: <Widget>[
@@ -1200,4 +1350,201 @@ class _CelebrationConfettiPainter extends CustomPainter {
   bool shouldRepaint(covariant _CelebrationConfettiPainter oldDelegate) {
     return oldDelegate.progress != progress;
   }
+}
+
+class _SwipeDecisionBadge extends StatelessWidget {
+  const _SwipeDecisionBadge({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.backgroundColor,
+    required this.accentColor,
+    required this.textColor,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color backgroundColor;
+  final Color accentColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: accentColor.withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 15, color: accentColor),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlowingCosmicProgressBar extends StatelessWidget {
+  const _GlowingCosmicProgressBar({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final double clampedTarget = value.clamp(0.0, 1.0);
+
+    return SizedBox(
+      height: 16,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          // Preserves native LinearProgressIndicator semantics & test lookup.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.0,
+                child: LinearProgressIndicator(value: value),
+              ),
+            ),
+          ),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: clampedTarget),
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+            builder: (BuildContext context, double animatedValue, Widget? _) {
+              final double progress = animatedValue.clamp(0.0, 1.0);
+              return LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final double trackWidth = constraints.maxWidth;
+                  final double fillWidth = progress <= 0.001
+                      ? 0.0
+                      : (trackWidth * progress).clamp(10.0, trackWidth);
+
+                  return Stack(
+                    alignment: Alignment.centerLeft,
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      // Translucent cosmic pill track.
+                      Container(
+                        width: trackWidth,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusPill,
+                          ),
+                        ),
+                      ),
+                      // Gold-to-orchid glowing gradient fill.
+                      if (fillWidth > 0)
+                        Container(
+                          width: fillWidth,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusPill,
+                            ),
+                            gradient: const LinearGradient(
+                              colors: <Color>[
+                                AppColors.goldAccent,
+                                AppColors.orchidPink,
+                              ],
+                            ),
+                            boxShadow: <BoxShadow>[
+                              BoxShadow(
+                                color: AppColors.orchidPink.withValues(
+                                  alpha: 0.48,
+                                ),
+                                blurRadius: 10,
+                                spreadRadius: 0.5,
+                              ),
+                            ],
+                          ),
+                        ),
+                      // Glowing spark particle tip at the leading edge.
+                      if (fillWidth > 0)
+                        Positioned(
+                          left: (fillWidth - 8).clamp(0.0, trackWidth - 16),
+                          child: IgnorePointer(
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CustomPaint(
+                                painter: _ProgressSparkPainter(),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressSparkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+
+    final Paint halo = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          Colors.white.withValues(alpha: 0.95),
+          AppColors.goldAccent.withValues(alpha: 0.55),
+          AppColors.orchidPink.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: size.width * 0.5));
+    canvas.drawCircle(center, size.width * 0.5, halo);
+
+    // 4-point star glint at the spark core.
+    const double arm = 5.2;
+    final Path glint = Path()
+      ..moveTo(center.dx, center.dy - arm)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx + arm, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy + arm)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx - arm, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy - arm)
+      ..close();
+    canvas.drawPath(glint, Paint()..color = Colors.white);
+
+    // Tiny trailing stardust flecks.
+    canvas.drawCircle(
+      Offset(center.dx - 5.5, center.dy - 3.0),
+      1.2,
+      Paint()..color = AppColors.goldAccent.withValues(alpha: 0.85),
+    );
+    canvas.drawCircle(
+      Offset(center.dx - 4.5, center.dy + 3.4),
+      1.0,
+      Paint()..color = Colors.white.withValues(alpha: 0.78),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

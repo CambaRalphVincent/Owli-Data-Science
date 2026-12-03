@@ -42,6 +42,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
   late final Widget Function(BuildContext, Deck) _detailsBuilder;
 
   final TextEditingController _searchController = TextEditingController();
+  final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier<double>(0.0);
 
   List<Deck> _decks = const <Deck>[];
   Map<String, int> _cardCounts = const <String, int>{};
@@ -77,6 +78,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollOffsetNotifier.dispose();
     super.dispose();
   }
 
@@ -240,23 +242,41 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CosmicBackground(
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollOffsetNotifier,
+      builder: (BuildContext context, double scrollOffset, Widget? child) {
+        return CosmicBackground(
+          scrollOffset: scrollOffset,
+          child: child!,
+        );
+      },
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           bottom: false,
-          child: RefreshIndicator(
-            color: AppColors.primaryPurple,
-            backgroundColor: AppColors.cardSurface,
-            onRefresh: _loadDecks,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
-              children: <Widget>[
-                const _StudyHeader(),
-                const SizedBox(height: 16),
-                ..._buildBodySections(),
-              ],
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (ScrollNotification notification) {
+              if (notification.metrics.axis == Axis.vertical) {
+                final double next = notification.metrics.pixels;
+                if (_scrollOffsetNotifier.value != next) {
+                  _scrollOffsetNotifier.value = next;
+                }
+              }
+              return false;
+            },
+            child: RefreshIndicator(
+              color: AppColors.primaryPurple,
+              backgroundColor: AppColors.cardSurface,
+              onRefresh: _loadDecks,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+                children: <Widget>[
+                  const _StudyHeader(),
+                  const SizedBox(height: 16),
+                  ..._buildBodySections(),
+                ],
+              ),
             ),
           ),
         ),
@@ -482,6 +502,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
       child: CosmicCard(
         key: const ValueKey('featured_deck_card'),
       showBackPlate: true,
+      enableShimmer: true,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       onTap: _isBusy ? null : () => _openDeck(deck),
       child: Row(

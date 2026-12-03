@@ -26,7 +26,7 @@ class HomeRecentNote {
 /// greeting + mascot header, "Continue Studying" hero card, "Jump back in"
 /// recent note cards, and "Your Progress so far" segmented mastery ring +
 /// stat pills.
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     this.onResumeStudy,
@@ -52,6 +52,13 @@ class HomeScreen extends StatelessWidget {
   final int learnedCount;
   final int totalCardsCount;
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier<double>(0.0);
+
   static const List<HomeRecentNote> _defaultRecentNotes = <HomeRecentNote>[
     HomeRecentNote(
       title: 'DFA Basics',
@@ -67,9 +74,15 @@ class HomeScreen extends StatelessWidget {
     ),
   ];
 
+  @override
+  void dispose() {
+    _scrollOffsetNotifier.dispose();
+    super.dispose();
+  }
+
   String _resolveUserName() {
-    if (displayName != null && displayName!.trim().isNotEmpty) {
-      return displayName!.trim();
+    if (widget.displayName != null && widget.displayName!.trim().isNotEmpty) {
+      return widget.displayName!.trim();
     }
     if (Firebase.apps.isNotEmpty) {
       final String? firebaseName =
@@ -84,33 +97,53 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String userName = _resolveUserName();
-    final String deckTitle = activeDeckTitle ?? 'Biology 101';
+    final String deckTitle = widget.activeDeckTitle ?? 'Biology 101';
     final List<HomeRecentNote> visibleNotes =
-        recentNotes ?? _defaultRecentNotes;
-    final int masteryPercent = totalCardsCount > 0
-        ? ((learnedCount / totalCardsCount) * 100).round().clamp(0, 100)
+        widget.recentNotes ?? _defaultRecentNotes;
+    final int masteryPercent = widget.totalCardsCount > 0
+        ? ((widget.learnedCount / widget.totalCardsCount) * 100)
+            .round()
+            .clamp(0, 100)
         : 0;
 
-    return CosmicBackground(
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollOffsetNotifier,
+      builder: (BuildContext context, double scrollOffset, Widget? child) {
+        return CosmicBackground(
+          scrollOffset: scrollOffset,
+          child: child!,
+        );
+      },
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
-            children: <Widget>[
-              _HomeHeader(userName: userName),
-              const SizedBox(height: 18),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (ScrollNotification notification) {
+              if (notification.metrics.axis == Axis.vertical) {
+                final double next = notification.metrics.pixels;
+                if (_scrollOffsetNotifier.value != next) {
+                  _scrollOffsetNotifier.value = next;
+                }
+              }
+              return false;
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
+              children: <Widget>[
+                _HomeHeader(userName: userName),
+                const SizedBox(height: 18),
 
-              // Continue Studying hero card with layered lavender back-plate.
-              CosmicEntrance(
-                index: 0,
-                child: CosmicCard(
-                  showBackPlate: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 20,
-                  ),
+                // Continue Studying hero card with layered lavender back-plate + shimmer.
+                CosmicEntrance(
+                  index: 0,
+                  child: CosmicCard(
+                    showBackPlate: true,
+                    enableShimmer: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 20,
+                    ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -139,7 +172,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '$activeDeckCardCount cards',
+                            '${widget.activeDeckCardCount} cards',
                             style: const TextStyle(
                               color: AppColors.mutedPlum,
                               fontSize: 13,
@@ -152,7 +185,7 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(width: 14),
                     ElevatedButton(
                       key: const ValueKey('home_resume_button'),
-                      onPressed: onResumeStudy,
+                      onPressed: widget.onResumeStudy,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryPurple,
                         foregroundColor: Colors.white,
@@ -192,7 +225,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   TextButton(
                     key: const ValueKey('home_view_all_notes_button'),
-                    onPressed: onViewAllNotes,
+                    onPressed: widget.onViewAllNotes,
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.white.withValues(alpha: 0.92),
                       padding: const EdgeInsets.symmetric(
@@ -219,7 +252,7 @@ class HomeScreen extends StatelessWidget {
                   child: CosmicCard(
                     showBackPlate: false,
                     padding: const EdgeInsets.all(20),
-                    onTap: onViewAllNotes,
+                    onTap: widget.onViewAllNotes,
                     child: const Row(
                       children: <Widget>[
                         Icon(
@@ -249,7 +282,7 @@ class HomeScreen extends StatelessWidget {
                         index: 1,
                         child: _RecentNoteTile(
                           note: visibleNotes.first,
-                          onTap: onViewAllNotes,
+                          onTap: widget.onViewAllNotes,
                         ),
                       ),
                     ),
@@ -260,7 +293,7 @@ class HomeScreen extends StatelessWidget {
                           index: 2,
                           child: _RecentNoteTile(
                             note: visibleNotes[1],
-                            onTap: onViewAllNotes,
+                            onTap: widget.onViewAllNotes,
                           ),
                         ),
                       ),
@@ -299,7 +332,7 @@ class HomeScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
                               _ProgressStatPill(
-                                value: '$notesCount',
+                                value: '${widget.notesCount}',
                                 label: 'Notes',
                                 backgroundColor: AppColors.softLavender,
                                 valueColor: const Color(0xFF4C1D95),
@@ -307,7 +340,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               _ProgressStatPill(
-                                value: '$decksCount',
+                                value: '${widget.decksCount}',
                                 label: 'Decks',
                                 backgroundColor: AppColors.primaryPurple,
                                 valueColor: Colors.white,
@@ -315,7 +348,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               _ProgressStatPill(
-                                value: '$learnedCount',
+                                value: '${widget.learnedCount}',
                                 label: 'Learned',
                                 backgroundColor: AppColors.warmCream,
                                 valueColor: AppColors.warmCreamForeground,
@@ -323,7 +356,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '$learnedCount / $totalCardsCount Cards mastered',
+                                '${widget.learnedCount} / ${widget.totalCardsCount} Cards mastered',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: AppColors.mutedPlum,
@@ -341,6 +374,7 @@ class HomeScreen extends StatelessWidget {
               ),
               ),
             ],
+          ),
           ),
         ),
       ),

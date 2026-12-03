@@ -6,11 +6,9 @@ import '../theme/app_colors.dart';
 import 'cosmic_motion.dart';
 
 /// Deep cosmic indigo gradient wrapper (`#3B2378` -> `#2B1760`) accented with
-/// subtle starlight dots, a pale lavender crescent moon, and delicate
-/// constellation lines matching the Owli cosmic mockups.
-///
-/// On real devices (outside `TestWidgetsFlutterBinding`), sparkle stars softly
-/// twinkle in opacity via a test-safe repeating [AnimationController].
+/// subtle starlight dots, a pale lavender crescent moon, delicate
+/// constellation lines, scroll-driven parallax depth, and (on real devices)
+/// twinkling sparkles plus occasional diagonal shooting-star comet trails.
 ///
 /// The painted sky layer is wrapped in [IgnorePointer] so touches pass cleanly
 /// through to [child].
@@ -21,15 +19,20 @@ class CosmicBackground extends StatefulWidget {
     this.showMoon = true,
     this.showConstellations = true,
     this.enableAmbientMotion,
+    this.scrollOffset = 0.0,
   });
 
   final Widget child;
   final bool showMoon;
   final bool showConstellations;
 
-  /// Optional override for ambient star twinkle. Defaults to `false` inside
-  /// Flutter widget tests and `true` on real devices.
+  /// Optional override for ambient star twinkle and shooting stars. Defaults
+  /// to `false` inside Flutter widget tests and `true` on real devices.
   final bool? enableAmbientMotion;
+
+  /// Current vertical scroll offset in logical pixels. Drives a `0.25x`
+  /// parallax drift on constellations, moon, nebula glow, and distant stars.
+  final double scrollOffset;
 
   @override
   State<CosmicBackground> createState() => _CosmicBackgroundState();
@@ -37,7 +40,7 @@ class CosmicBackground extends StatefulWidget {
 
 class _CosmicBackgroundState extends State<CosmicBackground>
     with SingleTickerProviderStateMixin {
-  AnimationController? _twinkleController;
+  AnimationController? _ambientController;
 
   @override
   void didChangeDependencies() {
@@ -60,22 +63,23 @@ class _CosmicBackgroundState extends State<CosmicBackground>
     );
 
     if (shouldAnimate) {
-      _twinkleController ??= AnimationController(
+      // 10.8s cycle = 3 seamless 3.6s star-twinkle loops + 2 spaced comet sweeps.
+      _ambientController ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 3600),
+        duration: const Duration(milliseconds: 10800),
       );
-      if (!_twinkleController!.isAnimating) {
-        _twinkleController!.repeat();
+      if (!_ambientController!.isAnimating) {
+        _ambientController!.repeat();
       }
-    } else if (_twinkleController != null) {
-      _twinkleController!.stop();
-      _twinkleController!.value = 0.0;
+    } else if (_ambientController != null) {
+      _ambientController!.stop();
+      _ambientController!.value = 0.0;
     }
   }
 
   @override
   void dispose() {
-    _twinkleController?.dispose();
+    _ambientController?.dispose();
     super.dispose();
   }
 
@@ -95,7 +99,8 @@ class _CosmicBackgroundState extends State<CosmicBackground>
                   painter: _CosmicSkyPainter(
                     showMoon: widget.showMoon,
                     showConstellations: widget.showConstellations,
-                    twinkle: _twinkleController,
+                    ambient: _ambientController,
+                    scrollOffset: widget.scrollOffset,
                   ),
                 ),
               ),
@@ -131,12 +136,14 @@ class _CosmicSkyPainter extends CustomPainter {
   const _CosmicSkyPainter({
     required this.showMoon,
     required this.showConstellations,
-    this.twinkle,
-  }) : super(repaint: twinkle);
+    required this.scrollOffset,
+    this.ambient,
+  }) : super(repaint: ambient);
 
   final bool showMoon;
   final bool showConstellations;
-  final Animation<double>? twinkle;
+  final double scrollOffset;
+  final Animation<double>? ambient;
 
   // Top-left zig-zag constellation nodes (matching mockups).
   static const List<Offset> _topConstellation = <Offset>[
@@ -171,14 +178,23 @@ class _CosmicSkyPainter extends CustomPainter {
     _StarPoint(0.965, 0.83, 1.3, 0.55),
   ];
 
+  double _wrapY(double y, double height) {
+    if (height <= 0) return y;
+    final double wrapped = y % height;
+    return wrapped < 0 ? wrapped + height : wrapped;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    // Soft cosmic nebula glow near bottom-right and top-center.
+    // 0.25x vertical parallax drift for constellations, moon, and nebula glow.
+    final double parallaxY = -(scrollOffset * 0.25);
+
+    // Soft cosmic nebula glow near bottom-right.
     final Offset bottomGlowCenter = Offset(
       size.width * 0.88,
-      size.height * 0.80,
+      (size.height * 0.80) + parallaxY,
     );
     final Paint bottomGlow = Paint()
       ..shader = RadialGradient(
@@ -192,22 +208,29 @@ class _CosmicSkyPainter extends CustomPainter {
     canvas.drawCircle(bottomGlowCenter, size.width * 0.55, bottomGlow);
 
     if (showConstellations) {
-      _drawConstellation(canvas, size, _topConstellation, 0.22);
-      _drawConstellation(canvas, size, _bottomConstellation, 0.30);
+      _drawConstellation(canvas, size, _topConstellation, 0.22, parallaxY);
+      _drawConstellation(canvas, size, _bottomConstellation, 0.30, parallaxY);
     }
 
-    final double? phase = twinkle?.value;
+    final double? cyclePhase = ambient?.value;
+    final double? twinklePhase =
+        cyclePhase != null ? (cyclePhase * 3.0) % 1.0 : null;
 
     for (int i = 0; i < _stars.length; i++) {
       final _StarPoint star = _stars[i];
-      final Offset center = Offset(star.dx * size.width, star.dy * size.height);
+      // Distant stars wrap cleanly vertically so the sky stays rich on long lists.
+      final double y = _wrapY(
+        (star.dy * size.height) + (parallaxY * 0.7),
+        size.height,
+      );
+      final Offset center = Offset(star.dx * size.width, y);
 
       double effectiveAlpha = star.alpha;
       double armScale = 1.0;
 
-      if (star.isSparkle && phase != null) {
+      if (star.isSparkle && twinklePhase != null) {
         final double wave =
-            0.5 + 0.5 * math.sin((phase * math.pi * 2) + (i * 1.15));
+            0.5 + 0.5 * math.sin((twinklePhase * math.pi * 2) + (i * 1.15));
         effectiveAlpha = (star.alpha * (0.50 + 0.55 * wave)).clamp(0.15, 1.0);
         armScale = 0.88 + 0.18 * wave;
       }
@@ -222,13 +245,138 @@ class _CosmicSkyPainter extends CustomPainter {
       }
     }
 
+    // Occasional diagonal shooting-star comets across the upper sky (ambient only).
+    if (cyclePhase != null) {
+      _maybeDrawComet(
+        canvas: canvas,
+        size: size,
+        cyclePhase: cyclePhase,
+        windowStart: 0.12,
+        windowEnd: 0.23,
+        startNormalized: const Offset(0.86, 0.05),
+        endNormalized: const Offset(0.28, 0.23),
+        parallaxY: parallaxY * 0.5,
+      );
+      _maybeDrawComet(
+        canvas: canvas,
+        size: size,
+        cyclePhase: cyclePhase,
+        windowStart: 0.64,
+        windowEnd: 0.74,
+        startNormalized: const Offset(0.12, 0.07),
+        endNormalized: const Offset(0.66, 0.24),
+        parallaxY: parallaxY * 0.5,
+      );
+    }
+
     if (showMoon) {
       _drawCrescentMoon(
         canvas,
-        Offset(size.width * 0.885, math.min(size.height * 0.062, 58)),
+        Offset(
+          size.width * 0.885,
+          math.min(size.height * 0.062, 58) + parallaxY,
+        ),
         17,
       );
     }
+  }
+
+  void _maybeDrawComet({
+    required Canvas canvas,
+    required Size size,
+    required double cyclePhase,
+    required double windowStart,
+    required double windowEnd,
+    required Offset startNormalized,
+    required Offset endNormalized,
+    required double parallaxY,
+  }) {
+    if (cyclePhase < windowStart || cyclePhase > windowEnd) {
+      return;
+    }
+
+    final double localT =
+        ((cyclePhase - windowStart) / (windowEnd - windowStart)).clamp(0.0, 1.0);
+    final double eased = Curves.easeOutCubic.transform(localT);
+    final double envelope = math.sin(localT * math.pi).clamp(0.0, 1.0);
+    if (envelope <= 0.01) return;
+
+    final Offset start = Offset(
+      startNormalized.dx * size.width,
+      (startNormalized.dy * size.height) + parallaxY,
+    );
+    final Offset end = Offset(
+      endNormalized.dx * size.width,
+      (endNormalized.dy * size.height) + parallaxY,
+    );
+
+    final Offset head = Offset.lerp(start, end, eased)!;
+    final Offset tail = Offset.lerp(start, end, (eased - 0.26).clamp(0.0, 1.0))!;
+
+    // Soft outer comet glow trail.
+    final Paint glowTrail = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[
+          AppColors.moonLavender.withValues(alpha: 0.0),
+          AppColors.orchidPink.withValues(alpha: 0.22 * envelope),
+          Colors.white.withValues(alpha: 0.42 * envelope),
+        ],
+      ).createShader(Rect.fromPoints(tail, head))
+      ..strokeWidth = 5.2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(tail, head, glowTrail);
+
+    // Crisp luminous inner comet streak.
+    final Paint coreTrail = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[
+          Colors.white.withValues(alpha: 0.0),
+          AppColors.moonLavender.withValues(alpha: 0.55 * envelope),
+          Colors.white.withValues(alpha: 0.92 * envelope),
+        ],
+      ).createShader(Rect.fromPoints(tail, head))
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(tail, head, coreTrail);
+
+    // Subtle trailing stardust flecks along the tail.
+    for (int i = 1; i <= 3; i++) {
+      final double dustT = (1.0 - (i * 0.24)).clamp(0.0, 1.0);
+      final Offset dustPos = Offset.lerp(tail, head, dustT)! +
+          Offset(i.isEven ? 2.5 : -2.2, i * 1.4);
+      canvas.drawCircle(
+        dustPos,
+        1.25 - (i * 0.2),
+        Paint()
+          ..color = AppColors.moonLavender.withValues(
+            alpha: (0.65 - (i * 0.14)) * envelope,
+          ),
+      );
+    }
+
+    // Glowing comet head halo + 4-point star glint.
+    final Paint headHalo = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          Colors.white.withValues(alpha: 0.85 * envelope),
+          AppColors.goldAccent.withValues(alpha: 0.30 * envelope),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromCircle(center: head, radius: 10));
+    canvas.drawCircle(head, 10, headHalo);
+
+    _drawSparkle(
+      canvas,
+      head,
+      4.5 * (0.7 + 0.3 * envelope),
+      Paint()..color = Colors.white.withValues(alpha: 0.95 * envelope),
+    );
   }
 
   void _drawConstellation(
@@ -236,9 +384,15 @@ class _CosmicSkyPainter extends CustomPainter {
     Size size,
     List<Offset> normalizedPoints,
     double lineAlpha,
+    double parallaxY,
   ) {
     final List<Offset> points = normalizedPoints
-        .map((Offset p) => Offset(p.dx * size.width, p.dy * size.height))
+        .map(
+          (Offset p) => Offset(
+            p.dx * size.width,
+            (p.dy * size.height) + parallaxY,
+          ),
+        )
         .toList(growable: false);
 
     final Paint linePaint = Paint()
@@ -303,6 +457,7 @@ class _CosmicSkyPainter extends CustomPainter {
   bool shouldRepaint(covariant _CosmicSkyPainter oldDelegate) {
     return oldDelegate.showMoon != showMoon ||
         oldDelegate.showConstellations != showConstellations ||
-        oldDelegate.twinkle != twinkle;
+        oldDelegate.scrollOffset != scrollOffset ||
+        oldDelegate.ambient != ambient;
   }
 }
