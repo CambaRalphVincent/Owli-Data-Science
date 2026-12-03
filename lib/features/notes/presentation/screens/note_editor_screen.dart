@@ -1,4 +1,6 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -66,6 +68,9 @@ class NoteEditorScreen extends StatefulWidget {
 
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormFieldState<String>> _subjectFieldKey =
+      GlobalKey<FormFieldState<String>>();
+
   late final TextEditingController _titleController = TextEditingController(
     text: widget.initialNote?.title ?? '',
   );
@@ -116,6 +121,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       }
       _selectedSubjectId = created!.id;
     });
+    _subjectFieldKey.currentState?.didChange(created.id);
+    if (_subjectFieldKey.currentState?.hasError ?? false) {
+      _subjectFieldKey.currentState?.validate();
+    }
   }
 
   void _save() {
@@ -331,43 +340,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  key: ValueKey<String?>(_selectedSubjectId),
-                                  initialValue: _selectedSubjectId,
-                                  isExpanded: true,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: AppColors.primaryPurple,
-                                  ),
-                                  dropdownColor: AppColors.cardSurface,
-                                  style: const TextStyle(
-                                    color: AppColors.deepPlum,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  decoration: _fieldDecoration(
-                                    hint: 'Select subject',
-                                  ),
-                                  items: _subjects
-                                      .map(
-                                        (SubjectItem subject) =>
-                                            DropdownMenuItem<String>(
-                                              value: subject.id,
-                                              child: Text(
-                                                subject.name,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                      )
-                                      .toList(),
-                                  onChanged: (String? value) {
+                                child: _CosmicSubjectPickerField(
+                                  fieldKey: _subjectFieldKey,
+                                  subjects: _subjects,
+                                  selectedSubjectId: _selectedSubjectId,
+                                  onChanged: (String value) {
                                     setState(() => _selectedSubjectId = value);
-                                  },
-                                  validator: (String? value) {
-                                    if (value == null || value.isEmpty) {
-                                      return 'Select a subject';
-                                    }
-                                    return null;
                                   },
                                 ),
                               ),
@@ -494,6 +472,384 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CosmicSubjectPickerField extends StatefulWidget {
+  const _CosmicSubjectPickerField({
+    required this.fieldKey,
+    required this.subjects,
+    required this.selectedSubjectId,
+    required this.onChanged,
+  });
+
+  final GlobalKey<FormFieldState<String>> fieldKey;
+  final List<SubjectItem> subjects;
+  final String? selectedSubjectId;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_CosmicSubjectPickerField> createState() =>
+      _CosmicSubjectPickerFieldState();
+}
+
+class _CosmicSubjectPickerFieldState extends State<_CosmicSubjectPickerField> {
+  final GlobalKey _triggerKey = GlobalKey();
+  bool _isMenuOpen = false;
+
+  SubjectItem? _subjectForId(String? id) {
+    if (id == null) return null;
+    for (final SubjectItem subject in widget.subjects) {
+      if (subject.id == id) return subject;
+    }
+    return null;
+  }
+
+  Color _dotColorFor(SubjectItem subject) {
+    return AppColors.subjectTags[subject.colorIndex % AppColors.subjectTags.length];
+  }
+
+  Future<void> _openSubjectMenu(FormFieldState<String> field) async {
+    FocusScope.of(context).unfocus();
+
+    Rect? triggerRect;
+    final RenderObject? renderObject =
+        _triggerKey.currentContext?.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      final Offset topLeft = renderObject.localToGlobal(Offset.zero);
+      triggerRect = topLeft & renderObject.size;
+    }
+
+    setState(() => _isMenuOpen = true);
+    String? pickedId;
+    try {
+      pickedId = await showGeneralDialog<String>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss subject menu',
+        barrierColor: const Color(0xFF140933).withValues(alpha: 0.42),
+        transitionDuration: const Duration(milliseconds: 240),
+        pageBuilder: (
+          BuildContext dialogContext,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+        ) {
+          return _CosmicSubjectMenuDialog(
+            subjects: widget.subjects,
+            selectedSubjectId: widget.selectedSubjectId,
+            triggerRect: triggerRect,
+          );
+        },
+        transitionBuilder: (
+          BuildContext dialogContext,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+          Widget child,
+        ) {
+          final Animation<double> curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+              alignment: Alignment.topCenter,
+              child: child,
+            ),
+          );
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isMenuOpen = false);
+      }
+    }
+
+    if (!mounted || pickedId == null) return;
+    field.didChange(pickedId);
+    if (field.hasError) {
+      field.validate();
+    }
+    widget.onChanged(pickedId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SubjectItem? selectedSubject = _subjectForId(widget.selectedSubjectId);
+
+    return FormField<String>(
+      key: widget.fieldKey,
+      initialValue: widget.selectedSubjectId,
+      validator: (String? value) {
+        if (value == null || value.isEmpty) {
+          return 'Select a subject';
+        }
+        return null;
+      },
+      builder: (FormFieldState<String> field) {
+        final bool hasError = field.hasError;
+        final BorderRadius radius = BorderRadius.circular(
+          AppSpacing.radiusInput,
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Material(
+              key: _triggerKey,
+              color: AppColors.softLavender,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(
+                  color: hasError
+                      ? AppColors.destructiveRed
+                      : (_isMenuOpen
+                            ? AppColors.primaryPurple
+                            : AppColors.lavenderBorder),
+                  width: (_isMenuOpen || hasError) ? 1.6 : 1.0,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('note_subject_picker'),
+                onTap: () => _openSubjectMenu(field),
+                borderRadius: radius,
+                child: SizedBox(
+                  height: 54,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: <Widget>[
+                        if (selectedSubject != null) ...<Widget>[
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: _dotColorFor(selectedSubject),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Text(
+                            selectedSubject?.name ?? 'Select subject',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: selectedSubject != null
+                                  ? AppColors.deepPlum
+                                  : AppColors.mutedPlum.withValues(alpha: 0.75),
+                              fontSize: 15,
+                              fontWeight: selectedSubject != null
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        AnimatedRotation(
+                          turns: _isMenuOpen ? 0.5 : 0.0,
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          child: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: AppColors.primaryPurple,
+                            size: 22,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (hasError) ...<Widget>[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 14),
+                child: Text(
+                  field.errorText!,
+                  style: const TextStyle(
+                    color: AppColors.destructiveRed,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CosmicSubjectMenuDialog extends StatelessWidget {
+  const _CosmicSubjectMenuDialog({
+    required this.subjects,
+    required this.selectedSubjectId,
+    required this.triggerRect,
+  });
+
+  final List<SubjectItem> subjects;
+  final String? selectedSubjectId;
+  final Rect? triggerRect;
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaQueryData mq = MediaQuery.of(context);
+    final Size screenSize = mq.size;
+    final EdgeInsets safePadding = mq.padding;
+
+    final double menuWidth = triggerRect != null
+        ? math.max(triggerRect!.width, 220.0).clamp(220.0, screenSize.width - 40)
+        : (screenSize.width - 48).clamp(240.0, 340.0);
+
+    final double maxMenuHeight = math.min(
+      290.0,
+      screenSize.height - safePadding.top - safePadding.bottom - 48,
+    );
+
+    final Widget menuCard = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24.0),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.cosmicGradientBottom.withValues(alpha: 0.24),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Material(
+        key: const ValueKey('cosmic_subject_picker_menu'),
+        color: AppColors.cardSurface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24.0),
+          side: const BorderSide(color: AppColors.lavenderBorder, width: 1.4),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: menuWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxMenuHeight),
+            child: subjects.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                    child: Text(
+                      'No subjects yet. Tap + Subject to create one.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.mutedPlum,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(10),
+                    itemCount: subjects.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 4),
+                    itemBuilder: (BuildContext context, int index) {
+                      final SubjectItem subject = subjects[index];
+                      final bool isSelected = subject.id == selectedSubjectId;
+                      final Color dotColor = AppColors.subjectTags[
+                          subject.colorIndex % AppColors.subjectTags.length];
+
+                      return Material(
+                        color: isSelected
+                            ? AppColors.softLavender
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: ValueKey<String>('subject_option_${subject.id}'),
+                          onTap: () => Navigator.of(context).pop(subject.id),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: dotColor,
+                                    shape: BoxShape.circle,
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: dotColor.withValues(alpha: 0.35),
+                                        blurRadius: 6,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    subject.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: AppColors.deepPlum,
+                                      fontSize: 15,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected) ...<Widget>[
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    color: AppColors.primaryPurple,
+                                    size: 20,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ),
+    );
+
+    if (triggerRect == null) {
+      return SafeArea(child: Center(child: menuCard));
+    }
+
+    final double left = triggerRect!.left.clamp(
+      20.0,
+      math.max(20.0, screenSize.width - menuWidth - 20.0),
+    );
+    final double preferredTop = triggerRect!.bottom + 8.0;
+    final double maxTop = math.max(
+      safePadding.top + 16.0,
+      screenSize.height - safePadding.bottom - maxMenuHeight - 16.0,
+    );
+    final double top = preferredTop.clamp(safePadding.top + 16.0, maxTop);
+
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: left,
+          top: top,
+          child: menuCard,
+        ),
+      ],
     );
   }
 }

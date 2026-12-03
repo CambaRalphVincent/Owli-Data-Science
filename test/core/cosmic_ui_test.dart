@@ -264,6 +264,132 @@ void main() {
 
       expect(find.byType(CreateDeckScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'center + button rotates 45 degrees while QuickActionsSheet is open',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const AppShell(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        AnimatedRotation iconRotation() => tester.widget<AnimatedRotation>(
+          find.byKey(const ValueKey('quick_actions_icon_rotation')),
+        );
+
+        expect(iconRotation().turns, 0.0);
+
+        await tester.tap(find.byKey(const ValueKey('quick_actions_button')));
+        await tester.pumpAndSettle();
+
+        expect(iconRotation().turns, 0.125);
+
+        await tester.tap(
+          find.byKey(const ValueKey('quick_actions_close_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(iconRotation().turns, 0.0);
+      },
+    );
+
+    testWidgets(
+      'QuickActionsSheet Owli mascot reacts to pressing each shortcut tile and settles',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: Center(child: QuickActionsSheet()),
+            ),
+          ),
+        );
+        // Settles finite 480ms greeting hop + head-tilt wiggle cleanly.
+        await tester.pumpAndSettle();
+
+        AnimatedRotation mascotRotation() => tester.widget<AnimatedRotation>(
+          find.byKey(const ValueKey('quick_actions_mascot_rotation')),
+        );
+        AnimatedScale mascotScale() => tester.widget<AnimatedScale>(
+          find.byKey(const ValueKey('quick_actions_mascot_scale')),
+        );
+
+        expect(mascotRotation().turns, 0.0);
+        expect(mascotScale().scale, 1.0);
+
+        // Hold left tile (+ New Note) -> tilt -5 degrees.
+        final TestGesture leftGesture = await tester.startGesture(
+          tester.getCenter(
+            find.byKey(const ValueKey('quick_action_new_note')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(mascotRotation().turns, closeTo(-5.0 / 360.0, 1e-6));
+        expect(mascotScale().scale, 1.0);
+        await leftGesture.cancel();
+        await tester.pumpAndSettle();
+        expect(mascotRotation().turns, 0.0);
+
+        // Hold center tile (+ New Deck) -> 0 degrees + 1.06x scale.
+        final TestGesture centerGesture = await tester.startGesture(
+          tester.getCenter(
+            find.byKey(const ValueKey('quick_action_new_deck')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(mascotRotation().turns, 0.0);
+        expect(mascotScale().scale, closeTo(1.06, 1e-6));
+        await centerGesture.cancel();
+        await tester.pumpAndSettle();
+        expect(mascotScale().scale, 1.0);
+
+        // Hold right tile (+ New Subject) -> tilt +5 degrees.
+        final TestGesture rightGesture = await tester.startGesture(
+          tester.getCenter(
+            find.byKey(const ValueKey('quick_action_new_subject')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(mascotRotation().turns, closeTo(5.0 / 360.0, 1e-6));
+        expect(mascotScale().scale, 1.0);
+        await rightGesture.cancel();
+        await tester.pumpAndSettle();
+        expect(mascotRotation().turns, 0.0);
+        expect(mascotScale().scale, 1.0);
+      },
+    );
+
+    testWidgets(
+      'AppShell smooth tab transitions animate and settle across tabs',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const AppShell(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Continue Studying'), findsOneWidget);
+
+        await tester.tap(find.text('Notes').last);
+        // Pump mid-transition frame (110ms of 220ms).
+        await tester.pump(const Duration(milliseconds: 110));
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpAndSettle();
+        expect(find.text('Your Little\nLibrary'), findsOneWidget);
+
+        await tester.tap(find.text('Home').last);
+        await tester.pump(const Duration(milliseconds: 110));
+        await tester.pumpAndSettle();
+        expect(find.text('Continue Studying'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Cosmic Purple Micro-Animations', () {

@@ -57,8 +57,12 @@ void main() {
     expect(find.text('New Note'), findsOneWidget);
     expect(find.text('Catch a thought'), findsOneWidget);
 
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byKey(const ValueKey('note_subject_picker')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('cosmic_subject_picker_menu')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Math').last);
     await tester.pumpAndSettle();
 
@@ -82,6 +86,65 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Cosmic subject picker validates unselected state and highlights active subject',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        _wrapNotesScreen(initialNotes: const <NoteItem>[]),
+      );
+
+      await tester.tap(find.text('+ New Note'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter note title'),
+        'Unsorted Thought',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Start writing your note...'),
+        'Needs a subject first.',
+      );
+
+      final Finder saveButton = find.widgetWithText(FilledButton, 'Save Note');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Select a subject'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('note_subject_picker')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('cosmic_subject_picker_menu')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Math').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Select a subject'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('note_subject_picker')),
+          matching: find.text('Math'),
+        ),
+        findsOneWidget,
+      );
+
+      // Re-open menu and verify active subject displays a checkmark.
+      await tester.tap(find.byKey(const ValueKey('note_subject_picker')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cosmic_subject_picker_menu')),
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('NoteEditorScreen inline + Subject creates and selects subject', (
     WidgetTester tester,

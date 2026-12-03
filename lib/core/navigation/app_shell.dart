@@ -26,12 +26,40 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   late int _index = widget.initialIndex;
+  late int _previousIndex = widget.initialIndex;
+  int _slideDirection = 1;
+  bool _isQuickActionsOpen = false;
 
+  final PageStorageBucket _pageStorageBucket = PageStorageBucket();
   final GlobalKey<NotesScreenState> _notesKey = GlobalKey<NotesScreenState>();
   GlobalKey<DeckLibraryScreenState> _deckLibraryKey =
       GlobalKey<DeckLibraryScreenState>();
+
+  late final AnimationController _tabController;
+  late final Animation<double> _tabAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      value: 1.0,
+    )..addStatusListener((AnimationStatus status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() {
+          _previousIndex = _index;
+        });
+      }
+    });
+    _tabAnimation = CurvedAnimation(
+      parent: _tabController,
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
@@ -43,12 +71,35 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
   void _selectTab(int index) {
-    setState(() => _index = index);
+    if (index == _index) return;
+    setState(() {
+      _previousIndex = _index;
+      _slideDirection = index > _index ? 1 : -1;
+      _index = index;
+    });
+    _tabController.forward(from: 0.0);
   }
 
   Future<void> _openQuickActions() async {
-    final QuickActionType? selected = await showQuickActionsSheet(context);
+    if (_isQuickActionsOpen) return;
+
+    setState(() => _isQuickActionsOpen = true);
+    QuickActionType? selected;
+    try {
+      selected = await showQuickActionsSheet(context);
+    } finally {
+      if (mounted) {
+        setState(() => _isQuickActionsOpen = false);
+      }
+    }
+
     if (!mounted || selected == null) return;
 
     switch (selected) {
@@ -79,6 +130,7 @@ class _AppShellState extends State<AppShell> {
 
     final List<Widget> tabs = <Widget>[
       HomeScreen(
+        key: const PageStorageKey<String>('tab_home'),
         onViewAllNotes: () => _selectTab(1),
         onResumeStudy: () => _selectTab(2),
       ),
@@ -91,14 +143,69 @@ class _AppShellState extends State<AppShell> {
           repository: repository,
           subjectId: widget.studySubjectId!,
         ),
-      const AccountScreen(),
+      const AccountScreen(key: PageStorageKey<String>('tab_account')),
     ];
 
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(index: _index, children: tabs),
+      body: PageStorage(
+        bucket: _pageStorageBucket,
+        child: AnimatedBuilder(
+          animation: _tabAnimation,
+          builder: (BuildContext context, Widget? _) {
+            final double t = _tabAnimation.value;
+            final bool isTransitioning =
+                _tabController.isAnimating && _previousIndex != _index;
+
+            return Stack(
+              fit: StackFit.expand,
+              children: List<Widget>.generate(tabs.length, (int i) {
+                final bool isCurrent = i == _index;
+                final bool isOutgoing = isTransitioning && i == _previousIndex;
+                final bool isVisible = isCurrent || isOutgoing;
+
+                double opacity = 1.0;
+                double dx = 0.0;
+
+                if (isTransitioning) {
+                  if (isCurrent) {
+                    opacity = t.clamp(0.0, 1.0);
+                    dx = _slideDirection * 14.0 * (1.0 - t);
+                  } else if (isOutgoing) {
+                    opacity = (1.0 - t).clamp(0.0, 1.0);
+                    dx = -_slideDirection * 14.0 * t;
+                  }
+                }
+
+                Widget tabChild = tabs[i];
+                if (isTransitioning && isVisible) {
+                  tabChild = Opacity(
+                    opacity: opacity,
+                    child: Transform.translate(
+                      offset: Offset(dx, 0),
+                      child: tabChild,
+                    ),
+                  );
+                }
+
+                return Offstage(
+                  offstage: !isVisible,
+                  child: TickerMode(
+                    enabled: isCurrent,
+                    child: IgnorePointer(
+                      ignoring: !isCurrent,
+                      child: tabChild,
+                    ),
+                  ),
+                );
+              }),
+            );
+          },
+        ),
+      ),
       bottomNavigationBar: _CosmicFloatingNavBar(
         selectedIndex: _index,
+        isQuickActionsOpen: _isQuickActionsOpen,
         onTabSelected: _selectTab,
         onQuickActionsPressed: _openQuickActions,
       ),
@@ -109,11 +216,13 @@ class _AppShellState extends State<AppShell> {
 class _CosmicFloatingNavBar extends StatelessWidget {
   const _CosmicFloatingNavBar({
     required this.selectedIndex,
+    required this.isQuickActionsOpen,
     required this.onTabSelected,
     required this.onQuickActionsPressed,
   });
 
   final int selectedIndex;
+  final bool isQuickActionsOpen;
   final ValueChanged<int> onTabSelected;
   final VoidCallback onQuickActionsPressed;
 
@@ -184,6 +293,7 @@ class _CosmicFloatingNavBar extends StatelessWidget {
             top: 0,
             child: _CenterQuickActionButton(
               size: _fabSize,
+              isOpen: isQuickActionsOpen,
               onPressed: onQuickActionsPressed,
             ),
           ),
@@ -244,14 +354,29 @@ class _NavPillTab extends StatelessWidget {
   }
 }
 
-class _CenterQuickActionButton extends StatelessWidget {
+class _CenterQuickActionButton extends StatefulWidget {
   const _CenterQuickActionButton({
     required this.size,
+    required this.isOpen,
     required this.onPressed,
   });
 
   final double size;
+  final bool isOpen;
   final VoidCallback onPressed;
+
+  @override
+  State<_CenterQuickActionButton> createState() =>
+      _CenterQuickActionButtonState();
+}
+
+class _CenterQuickActionButtonState extends State<_CenterQuickActionButton> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed == pressed) return;
+    setState(() => _isPressed = pressed);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -260,37 +385,49 @@ class _CenterQuickActionButton extends StatelessWidget {
       child: Semantics(
         button: true,
         label: 'Quick Actions',
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.primaryPurple,
-            border: Border.all(
-              color: AppColors.cardSurface,
-              width: 4,
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: AppColors.primaryPurple.withValues(alpha: 0.36),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+        child: AnimatedScale(
+          scale: _isPressed ? 0.93 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOutCubic,
+          child: Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primaryPurple,
+              border: Border.all(
+                color: AppColors.cardSurface,
+                width: 4,
               ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('quick_actions_button'),
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: const Center(
-                child: Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 30,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: AppColors.primaryPurple.withValues(alpha: 0.36),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('quick_actions_button'),
+                onTap: widget.onPressed,
+                onHighlightChanged: _setPressed,
+                customBorder: const CircleBorder(),
+                child: Center(
+                  child: AnimatedRotation(
+                    key: const ValueKey('quick_actions_icon_rotation'),
+                    turns: widget.isOpen ? 0.125 : 0.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
                 ),
               ),
             ),
