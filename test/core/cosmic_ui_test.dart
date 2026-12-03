@@ -297,7 +297,7 @@ void main() {
     );
 
     testWidgets(
-      'QuickActionsSheet Owli mascot reacts to pressing each shortcut tile and settles',
+      'QuickActionsSheet Owli mascot pops in, renders cosmic aura, reacts to each shortcut tile, and settles',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -307,7 +307,14 @@ void main() {
             ),
           ),
         );
-        // Settles finite 480ms greeting hop + head-tilt wiggle cleanly.
+        // Pump mid-entrance (during delayed 650ms pop + bounce + wiggle).
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.byKey(const ValueKey('quick_actions_cosmic_aura')),
+          findsOneWidget,
+        );
+
+        // Settles finite 140ms + 650ms entrance cleanly with zero timeout.
         await tester.pumpAndSettle();
 
         AnimatedRotation mascotRotation() => tester.widget<AnimatedRotation>(
@@ -320,20 +327,21 @@ void main() {
         expect(mascotRotation().turns, 0.0);
         expect(mascotScale().scale, 1.0);
 
-        // Hold left tile (+ New Note) -> tilt -5 degrees.
+        // Hold left tile (+ New Note) -> tilt -8 degrees + 1.10x scale.
         final TestGesture leftGesture = await tester.startGesture(
           tester.getCenter(
             find.byKey(const ValueKey('quick_action_new_note')),
           ),
         );
         await tester.pump(const Duration(milliseconds: 180));
-        expect(mascotRotation().turns, closeTo(-5.0 / 360.0, 1e-6));
-        expect(mascotScale().scale, 1.0);
+        expect(mascotRotation().turns, closeTo(-8.0 / 360.0, 1e-6));
+        expect(mascotScale().scale, closeTo(1.10, 1e-6));
         await leftGesture.cancel();
         await tester.pumpAndSettle();
         expect(mascotRotation().turns, 0.0);
+        expect(mascotScale().scale, 1.0);
 
-        // Hold center tile (+ New Deck) -> 0 degrees + 1.06x scale.
+        // Hold center tile (+ New Deck) -> 0 degrees + 1.10x scale.
         final TestGesture centerGesture = await tester.startGesture(
           tester.getCenter(
             find.byKey(const ValueKey('quick_action_new_deck')),
@@ -341,20 +349,20 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 180));
         expect(mascotRotation().turns, 0.0);
-        expect(mascotScale().scale, closeTo(1.06, 1e-6));
+        expect(mascotScale().scale, closeTo(1.10, 1e-6));
         await centerGesture.cancel();
         await tester.pumpAndSettle();
         expect(mascotScale().scale, 1.0);
 
-        // Hold right tile (+ New Subject) -> tilt +5 degrees.
+        // Hold right tile (+ New Subject) -> tilt +8 degrees + 1.10x scale.
         final TestGesture rightGesture = await tester.startGesture(
           tester.getCenter(
             find.byKey(const ValueKey('quick_action_new_subject')),
           ),
         );
         await tester.pump(const Duration(milliseconds: 180));
-        expect(mascotRotation().turns, closeTo(5.0 / 360.0, 1e-6));
-        expect(mascotScale().scale, 1.0);
+        expect(mascotRotation().turns, closeTo(8.0 / 360.0, 1e-6));
+        expect(mascotScale().scale, closeTo(1.10, 1e-6));
         await rightGesture.cancel();
         await tester.pumpAndSettle();
         expect(mascotRotation().turns, 0.0);
@@ -363,7 +371,30 @@ void main() {
     );
 
     testWidgets(
-      'AppShell smooth tab transitions use cosmic indigo backdrop and do not reset Home animations',
+      'QuickActionsSheet ambient cosmic aura and sparkles advance cleanly when enabled',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: Center(
+                child: QuickActionsSheet(enableAmbientMotion: true),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump(const Duration(milliseconds: 900));
+        expect(
+          find.byKey(const ValueKey('quick_actions_cosmic_aura')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppShell 3D deck tab transitions slide/scale over cosmic indigo without resetting Home animations',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -386,9 +417,44 @@ void main() {
         expect(find.text('70%'), findsOneWidget);
 
         await tester.tap(find.text('Notes').last);
-        // Pump mid-transition frame (110ms of 220ms).
-        await tester.pump(const Duration(milliseconds: 110));
+        // Pump start frame, then advance 160ms into the 320ms 3D deck transition.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
         expect(tester.takeException(), isNull);
+
+        // Verify incoming Notes tab slides from right at full 1.0 opacity
+        // and settles in scale while outgoing Home tab recedes left, scales
+        // down, and dims underneath.
+        final FractionalTranslation incomingSlide =
+            tester.widget<FractionalTranslation>(
+          find.byKey(const ValueKey<String>('tab_slide_1')),
+        );
+        final Transform incomingScale = tester.widget<Transform>(
+          find.byKey(const ValueKey<String>('tab_scale_1')),
+        );
+        final Opacity incomingOpacity = tester.widget<Opacity>(
+          find.byKey(const ValueKey<String>('tab_opacity_1')),
+        );
+        final FractionalTranslation outgoingSlide =
+            tester.widget<FractionalTranslation>(
+          find.byKey(const ValueKey<String>('tab_slide_0')),
+        );
+        final Transform outgoingScale = tester.widget<Transform>(
+          find.byKey(const ValueKey<String>('tab_scale_0')),
+        );
+        final Opacity outgoingOpacity = tester.widget<Opacity>(
+          find.byKey(const ValueKey<String>('tab_opacity_0')),
+        );
+        expect(incomingSlide.translation.dx, greaterThan(0.0));
+        expect(incomingSlide.translation.dx, lessThan(1.0));
+        expect(incomingScale.transform.entry(0, 0), greaterThan(0.96));
+        expect(incomingScale.transform.entry(0, 0), lessThan(1.0));
+        expect(incomingOpacity.opacity, 1.0);
+        expect(outgoingSlide.translation.dx, lessThan(0.0));
+        expect(outgoingScale.transform.entry(0, 0), lessThan(1.0));
+        expect(outgoingScale.transform.entry(0, 0), greaterThanOrEqualTo(0.93));
+        expect(outgoingOpacity.opacity, lessThan(1.0));
+        expect(outgoingOpacity.opacity, greaterThanOrEqualTo(0.72));
 
         await tester.pumpAndSettle();
         expect(find.text('Your Little\nLibrary'), findsOneWidget);
@@ -409,7 +475,7 @@ void main() {
         );
         expect(homeHeroEntranceOpacity.opacity, 1.0);
 
-        await tester.pump(const Duration(milliseconds: 110));
+        await tester.pump(const Duration(milliseconds: 160));
         expect(find.text('70%'), findsOneWidget);
         await tester.pumpAndSettle();
         expect(find.text('Continue Studying'), findsOneWidget);

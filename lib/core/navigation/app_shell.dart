@@ -46,7 +46,7 @@ class _AppShellState extends State<AppShell>
     super.initState();
     _tabController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 320),
       value: 1.0,
     )..addStatusListener((AnimationStatus status) {
       if (status == AnimationStatus.completed && mounted) {
@@ -158,49 +158,68 @@ class _AppShellState extends State<AppShell>
             final double t = _tabAnimation.value;
             final bool isTransitioning =
                 _tabController.isAnimating && _previousIndex != _index;
-            final int topIndex =
-                _index > _previousIndex ? _index : _previousIndex;
+
+            // Keep the active (incoming) tab last so it glides over the
+            // receding outgoing tab like a 3D card deck. Because each child
+            // carries a stable ValueKey<int>(i), Flutter moves elements in
+            // place without unmounting or resetting tab state.
+            final List<int> paintOrder = <int>[
+              for (int i = 0; i < tabs.length; i++)
+                if (i != _index) i,
+              _index,
+            ];
 
             return Stack(
               fit: StackFit.expand,
-              children: List<Widget>.generate(tabs.length, (int i) {
+              children: paintOrder.map((int i) {
                 final bool isCurrent = i == _index;
                 final bool isOutgoing = isTransitioning && i == _previousIndex;
                 final bool isVisible = isCurrent || isOutgoing;
 
+                double dxFraction = 0.0;
+                double scale = 1.0;
                 double opacity = 1.0;
-                double dx = 0.0;
 
-                if (isTransitioning && isVisible && i == topIndex) {
-                  // Keep the lower tab fully opaque & stationary underneath
-                  // while the upper tab cross-fades and glides ±14px on top,
-                  // eliminating any translucent gap or edge flash.
+                if (isTransitioning) {
                   if (isCurrent) {
-                    opacity = t.clamp(0.0, 1.0);
-                    dx = _slideDirection * 14.0 * (1.0 - t);
-                  } else {
-                    opacity = (1.0 - t).clamp(0.0, 1.0);
-                    dx = -_slideDirection * 14.0 * t;
+                    // Incoming tab glides across the full width at 1.0 opacity
+                    // and settles from 0.96 -> 1.0 scale on top.
+                    dxFraction = _slideDirection * (1.0 - t);
+                    scale = 0.96 + (0.04 * t);
+                    opacity = 1.0;
+                  } else if (isOutgoing) {
+                    // Outgoing tab recedes partially in the opposite direction,
+                    // scaling back to 0.93 and dimming to 0.72 underneath.
+                    dxFraction = -_slideDirection * 0.28 * t;
+                    scale = 1.0 - (0.07 * t);
+                    opacity = 1.0 - (0.28 * t);
                   }
                 }
 
                 return Offstage(
+                  key: ValueKey<int>(i),
                   offstage: !isVisible,
                   child: TickerMode(
                     enabled: isVisible,
                     child: IgnorePointer(
                       ignoring: !isCurrent,
-                      child: Opacity(
-                        opacity: opacity,
-                        child: Transform.translate(
-                          offset: Offset(dx, 0),
-                          child: tabs[i],
+                      child: FractionalTranslation(
+                        key: ValueKey<String>('tab_slide_$i'),
+                        translation: Offset(dxFraction, 0.0),
+                        child: Transform.scale(
+                          key: ValueKey<String>('tab_scale_$i'),
+                          scale: scale,
+                          child: Opacity(
+                            key: ValueKey<String>('tab_opacity_$i'),
+                            opacity: opacity.clamp(0.0, 1.0),
+                            child: tabs[i],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 );
-              }),
+              }).toList(growable: false),
             );
           },
         ),
