@@ -155,7 +155,6 @@ class _CosmicSkyPainter extends CustomPainter {
   final double horizontalParallax;
   final Animation<double>? ambient;
 
-  // Top-left zig-zag constellation nodes (matching mockups).
   static const List<Offset> _topConstellation = <Offset>[
     Offset(0.06, 0.075),
     Offset(0.14, 0.042),
@@ -163,7 +162,6 @@ class _CosmicSkyPainter extends CustomPainter {
     Offset(0.29, 0.032),
   ];
 
-  // Lower-left zig-zag constellation nodes (matching Home / Study mockups).
   static const List<Offset> _bottomConstellation = <Offset>[
     Offset(0.19, 0.825),
     Offset(0.26, 0.795),
@@ -198,11 +196,9 @@ class _CosmicSkyPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    // 0.25x vertical parallax drift + subtle horizontal tab parallax.
     final double parallaxY = -(scrollOffset * 0.25);
     final double parallaxX = horizontalParallax;
 
-    // Soft cosmic nebula glow near bottom-right.
     final Offset bottomGlowCenter = Offset(
       (size.width * 0.88) + (parallaxX * 0.55),
       (size.height * 0.80) + parallaxY,

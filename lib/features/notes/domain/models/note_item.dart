@@ -1,4 +1,4 @@
-﻿/// Lightweight UI models for the Notes & Subjects wireframe flow.
+﻿/// Lightweight UI models for Notes & Subjects.
 ///
 /// TODO(data): replace with Firestore-backed models/providers when
 /// `users/{uid}/subjects` and `users/{uid}/notes` services land.

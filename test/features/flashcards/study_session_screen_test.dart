@@ -24,7 +24,6 @@ void main() {
     );
   });
 
-  // CONFIGURE TEST VIEWPORT
   Future<void> configureViewport(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1200));
 
@@ -33,7 +32,6 @@ void main() {
     });
   }
 
-  // PUMP STUDY SESSION SCREEN
   Future<void> pumpStudyScreen(WidgetTester tester) async {
     await configureViewport(tester);
 
@@ -49,7 +47,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // TAP A CONTROL BY KEY
   Future<void> tapControl(WidgetTester tester, String key) async {
     final finder = find.byKey(ValueKey(key));
 
@@ -66,7 +63,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // MILESTONE 3.2 — INTERACTIVE FLASHCARD FLIP
   group('Study Session Screen', () {
     testWidgets('Initially displays question and hides answer', (tester) async {
       await pumpStudyScreen(tester);
@@ -212,7 +208,6 @@ void main() {
     });
   });
 
-  // MILESTONE 3.3 — STUDY SESSION RATING
   group('Study Session Rating', () {
     final gotItButton = find.byKey(const ValueKey('got_it_button'));
 
@@ -220,7 +215,6 @@ void main() {
       const ValueKey('still_learning_button'),
     );
 
-    // TEST 1
     testWidgets('Ratings are hidden until the answer is visible', (
       tester,
     ) async {
@@ -245,7 +239,6 @@ void main() {
       expect(stillLearningButton, findsNothing);
     });
 
-    // TEST 2
     testWidgets('Got It records outcome and advances the card', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -269,7 +262,6 @@ void main() {
       expect(indicator.value, 0.5);
     });
 
-    // TEST 3
     testWidgets('Still Learning records outcome and advances', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -287,7 +279,6 @@ void main() {
       expect(session.isAnswerVisible, isFalse);
     });
 
-    // TEST 4
     testWidgets('Duplicate button callbacks cannot rate another card', (
       tester,
     ) async {
@@ -311,7 +302,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // TEST 5
     testWidgets('Complete a session with mixed ratings', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -338,7 +328,6 @@ void main() {
       expect(stillLearningButton, findsNothing);
     });
 
-    // TEST 6
     testWidgets('Study Again resets the completed session', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -363,7 +352,6 @@ void main() {
       expect(find.text('1 of 2'), findsOneWidget);
     });
 
-    // TEST 7
     testWidgets('Complete a single-card study session', (tester) async {
       session = StudySessionController(
         deckId: 'deck_001',
@@ -384,7 +372,6 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
     });
 
-    // TEST 8
     testWidgets('Back to Study Decks returns the user to Deck Details', (
       tester,
     ) async {

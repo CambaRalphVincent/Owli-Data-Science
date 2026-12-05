@@ -12,8 +12,8 @@ import '../../domain/services/study_session_controller.dart';
 
 enum _SessionSaveState { idle, saving, saved, failed }
 
-/// Cosmic Purple Study Session screen matching `Deck_3.png` (front),
-/// `Deck back OPtion 1_3.png` (back), and `Session_3.png` (completion).
+/// Cosmic Purple Study Session screen with 3D card flip, swipe rating,
+/// and session summary.
 class StudySessionScreen extends StatefulWidget {
   final String deckTitle;
   final StudySessionController session;
@@ -359,10 +359,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
     );
   }
 
-  // ==================================================
-  // ACTIVE FLASHCARD VIEW (`Deck_3.png` / `Deck back OPtion 1_3.png`)
-  // ==================================================
-
   Widget _buildActiveSession(Flashcard card) {
     final bool isAnswerVisible = session.isAnswerVisible;
 
@@ -370,7 +366,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
       children: <Widget>[
-        // Top bar: circular white close button, deck title, X of Y counter.
         Row(
           children: <Widget>[
             IconButton(
@@ -415,24 +410,18 @@ class _StudySessionScreenState extends State<StudySessionScreen>
 
         const SizedBox(height: 16),
 
-        // Animated glowing gold-to-orchid particle progress pill.
         _GlowingCosmicProgressBar(value: session.progress),
 
         const SizedBox(height: 6),
 
-        // Expressive Study Coach Owli with orbital rings, ambient float,
-        // card-flip nod, swipe peek tilt/halo, and rating reactions.
         Center(child: _buildStudyCoachOwli(isAnswerVisible: isAnswerVisible)),
 
         const SizedBox(height: 8),
 
-        // Interactive Flashcard (straight 0°, 28.0 radius).
         _buildFlashcardSurface(card: card, isAnswerVisible: isAnswerVisible),
 
         const SizedBox(height: 24),
 
-        // Front: single white "Reveal Answer" pill.
-        // Back: "How did you do?" + Still Learning (warm cream) & Got It (white + mint check).
         if (!isAnswerVisible)
           FilledButton(
             key: const ValueKey('toggle_answer_button'),
@@ -980,10 +969,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
     );
   }
 
-  // ==================================================
-  // SESSION COMPLETION (`Session_3.png`)
-  // ==================================================
-
   Widget _buildCompletionBody() {
     if (_saveState == _SessionSaveState.saving) {
       return Center(
@@ -1009,7 +994,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: <Widget>[
-        // Celebratory confetti burst & mascot bounce around OwliMascotBadge(size: 96).
         const _SessionCelebrationBanner(),
         const SizedBox(height: 8),
 
@@ -1035,7 +1019,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         ),
         const SizedBox(height: 22),
 
-        // White CosmicCard with segmented mastery ring + 3 stat tiles + shimmer.
         CosmicCard(
           showBackPlate: true,
           enableShimmer: true,
@@ -1083,7 +1066,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
 
         const SizedBox(height: 22),
 
-        // White "Study Again" pill button.
         FilledButton(
           key: const ValueKey('study_again_button'),
           onPressed: _restartSession,
@@ -1100,7 +1082,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         ),
         const SizedBox(height: 12),
 
-        // Translucent "Back to Study Decks" pill button.
         OutlinedButton(
           key: const ValueKey('finish_study_button'),
           onPressed: () {
@@ -1120,7 +1101,6 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         ),
         const SizedBox(height: 8),
 
-        // "View Deck Detail" text button.
         Center(
           child: TextButton(
             key: const ValueKey('view_deck_detail_button'),
@@ -1687,7 +1667,6 @@ class _GlowingCosmicProgressBar extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     clipBehavior: Clip.none,
                     children: <Widget>[
-                      // Translucent cosmic pill track.
                       Container(
                         width: trackWidth,
                         height: 8,
@@ -1698,7 +1677,6 @@ class _GlowingCosmicProgressBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Gold-to-orchid glowing gradient fill.
                       if (fillWidth > 0)
                         Container(
                           width: fillWidth,
@@ -1724,7 +1702,6 @@ class _GlowingCosmicProgressBar extends StatelessWidget {
                             ],
                           ),
                         ),
-                      // Glowing spark particle tip at the leading edge.
                       if (fillWidth > 0)
                         Positioned(
                           left: (fillWidth - 8).clamp(0.0, trackWidth - 16),

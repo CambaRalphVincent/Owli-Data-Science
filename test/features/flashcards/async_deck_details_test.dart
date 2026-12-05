@@ -104,7 +104,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // TEST 1
   testWidgets('Shows loading and disables actions until loaded', (
     tester,
   ) async {
@@ -132,7 +131,6 @@ void main() {
     expect(addButton.onPressed, isNotNull);
   });
 
-  // TEST 2
   testWidgets('Read failure can be retried', (tester) async {
     repository.failReads = true;
 
@@ -150,7 +148,6 @@ void main() {
     expect(find.text('2 cards'), findsWidgets);
   });
 
-  // TEST 3
   testWidgets('Failed card creation preserves draft and retries', (
     tester,
   ) async {
@@ -194,7 +191,6 @@ void main() {
     expect(find.text('3 cards'), findsWidgets);
   });
 
-  // TEST 3B — Save & Add Another workflow
   testWidgets('Save & Add Another saves card, clears inputs, and reloads on close', (
     tester,
   ) async {
@@ -230,7 +226,6 @@ void main() {
     expect(find.text('3 cards'), findsWidgets);
   });
 
-  // TEST 4
   testWidgets('Empty deck cannot start a study session', (tester) async {
     final empty = store.createDeck(title: 'Empty Deck');
 
@@ -244,7 +239,6 @@ void main() {
     expect(find.text('No flashcards yet'), findsOneWidget);
   });
 
-  // TEST 5
   testWidgets('Large deck allows selecting a later batch', (tester) async {
     // Two seeded cards plus nine new cards.
     for (var i = 0; i < 9; i++) {
@@ -272,7 +266,6 @@ void main() {
     expect(screen.session.currentCard!.id, lastCard.id);
   });
 
-  // TEST 6
   testWidgets('Failed deletion does not remove card from UI', (tester) async {
     repository.failDeletes = true;
 

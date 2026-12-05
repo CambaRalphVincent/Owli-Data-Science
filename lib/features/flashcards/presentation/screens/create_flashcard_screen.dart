@@ -12,7 +12,7 @@ class FlashcardDraft {
   const FlashcardDraft({required this.front, required this.back});
 }
 
-/// Cosmic Purple Add / Edit Flashcard modal screen matching `Add Flashcards_3.png`.
+/// Cosmic Purple Add / Edit Flashcard modal screen.
 class CreateFlashcardScreen extends StatefulWidget {
   final String deckTitle;
   final Flashcard? initialCard;
@@ -142,7 +142,6 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
     Navigator.of(context).pop(_lastSavedDraft);
   }
 
-  // ASYNCHRONOUS FLASHCARD SAVING
   Future<void> _submitFlashcard({bool addAnother = false}) async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;
@@ -388,7 +387,6 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
                                 ),
                                 const SizedBox(height: 20),
 
-                                // FRONT — Question
                                 Row(
                                   children: <Widget>[
                                     Container(
@@ -459,7 +457,6 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
                                 ),
                                 const SizedBox(height: 18),
 
-                                // BACK — Answer
                                 Row(
                                   children: <Widget>[
                                     Container(

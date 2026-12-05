@@ -264,7 +264,6 @@ class _ReviewGeneratedCardsScreenState
           body: SafeArea(
             child: Column(
               children: <Widget>[
-                // Top Cosmic Navigation Bar.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                   child: Row(
@@ -317,7 +316,6 @@ class _ReviewGeneratedCardsScreenState
                   ),
                 ),
 
-                // Scrollable Deck Details + Editable Cards Form.
                 Expanded(
                   child: Form(
                     key: _formKey,
@@ -327,7 +325,6 @@ class _ReviewGeneratedCardsScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                        // Overlapping Owli mascot + Deck Details Card.
                         Stack(
                           alignment: Alignment.topCenter,
                           clipBehavior: Clip.none,
@@ -618,7 +615,6 @@ class _ReviewGeneratedCardsScreenState
                   ),
                 ),
 
-                // Bottom Cancel + Save Deck bar.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
                   child: Row(

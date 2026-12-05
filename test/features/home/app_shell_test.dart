@@ -42,14 +42,12 @@ void main() {
     expect(find.text('Sign Out'), findsOneWidget);
   });
 
-  // TEST 2 — Existing theme test
   test('AppTheme builds light and dark color schemes', () {
     expect(AppTheme.light.colorScheme.brightness, Brightness.light);
 
     expect(AppTheme.dark.colorScheme.brightness, Brightness.dark);
   });
 
-  // TEST 3 — New Study repository integration test
   testWidgets('Study tab uses the injected repository', (
     WidgetTester tester,
   ) async {

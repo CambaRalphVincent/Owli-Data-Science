@@ -18,7 +18,6 @@ class MockStudyRepository implements StudyRepository {
     }
   }
 
-  // OWNERSHIP VALIDATION
   Deck _requireOwnedDeck(String deckId) {
     for (final deck in _store.decks) {
       if (deck.id == deckId && deck.ownerId == userId) {
@@ -28,7 +27,6 @@ class MockStudyRepository implements StudyRepository {
     throw StateError('Deck not found or access denied.');
   }
 
-  // DECK MANAGEMENT
   @override
   Future<List<Deck>> fetchDecks() async {
     return List<Deck>.unmodifiable(
@@ -70,7 +68,6 @@ class MockStudyRepository implements StudyRepository {
     _store.deleteDeck(deckId);
   }
 
-  // FLASHCARD MANAGEMENT
   @override
   Future<List<Flashcard>> fetchFlashcards({required String deckId}) async {
     _requireOwnedDeck(deckId);
@@ -112,7 +109,6 @@ class MockStudyRepository implements StudyRepository {
     _store.deleteFlashcard(deckId: deckId, cardId: cardId);
   }
 
-  // STUDY PROGRESS
   @override
   Future<List<StudyProgress>> fetchProgress({required String deckId}) async {
     _requireOwnedDeck(deckId);

@@ -260,7 +260,7 @@ class _OrbitRingsPainter extends CustomPainter {
 
   final Animation<double>? rotation;
 
-  // Resting angles matching the Figma mockups (gold upper-right, orchid lower-left).
+  // Resting angles for orbital accent dots (gold upper-right, orchid lower-left).
   static const double _goldBaseAngle = -0.71;
   static const double _orchidBaseAngle = 2.52;
 

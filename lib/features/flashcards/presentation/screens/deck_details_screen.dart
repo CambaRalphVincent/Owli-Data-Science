@@ -14,13 +14,12 @@ import 'create_deck_screen.dart';
 import 'create_flashcard_screen.dart';
 import 'study_session_screen.dart';
 
-/// Cosmic Purple Deck Details / Flashcards screen matching `Flashcards_3.png`.
+/// Cosmic Purple Deck Details / Flashcards screen.
 class DeckDetailsScreen extends StatefulWidget {
   final Deck deck;
   final MockStudyStore? store;
   final StudyRepository? repository;
 
-  // Compatibility with previous tests.
   const DeckDetailsScreen({
     super.key,
     required this.deck,
@@ -65,10 +64,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
     _reload();
   }
-
-  // ==================================================
-  // LOAD DECK, CARDS AND PROGRESS
-  // ==================================================
 
   Future<void> _reload() async {
     if (!mounted || _loading) return;
@@ -120,10 +115,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
     }
   }
 
-  // ==================================================
-  // ACTION MANAGEMENT
-  // ==================================================
-
   void _notify(String message, {bool isError = false}) {
     if (!mounted) return;
 
@@ -171,10 +162,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
     return result == true;
   }
 
-  // ==================================================
-  // DECK CRUD
-  // ==================================================
-
   Future<void> _editDeck() => _runAction(() async {
     final DeckDraft? draft = await Navigator.of(context).push<DeckDraft>(
       MaterialPageRoute<DeckDraft>(
@@ -211,10 +198,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
     Navigator.of(context).pop();
   });
-
-  // ==================================================
-  // FLASHCARD CRUD
-  // ==================================================
 
   Future<void> _addFlashcard() => _openFlashcardEditor();
 
@@ -274,10 +257,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
     _notify('Flashcard deleted successfully!');
     await _reload();
   });
-
-  // ==================================================
-  // STUDY SESSION SELECTION
-  // ==================================================
 
   Future<void> _startStudy() => _runAction(() async {
     await _openStudySession(flashcards);
@@ -363,10 +342,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
     await _reload();
   }
 
-  // ==================================================
-  // PROGRESS CALCULATIONS
-  // ==================================================
-
   int get _gotIt => _progress
       .where((StudyProgress item) => item.lastResult == StudyResult.gotIt)
       .length;
@@ -379,10 +354,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
   int get _notReviewed => flashcards.length - _progress.length;
 
-  // ==================================================
-  // SCREEN
-  // ==================================================
-
   @override
   Widget build(BuildContext context) {
     return PopScope<void>(
@@ -393,7 +364,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
           body: SafeArea(
             child: Column(
               children: <Widget>[
-                // Top Cosmic Navigation Bar.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
                   child: Row(
@@ -887,7 +857,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Compact progress breakdown pills (preserving progress_* keys).
           Row(
             children: <Widget>[
               Expanded(
@@ -921,7 +890,6 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
           const SizedBox(height: 16),
 
-          // Primary Study Deck + Warm Cream + Add Card buttons.
           Row(
             children: <Widget>[
               Expanded(

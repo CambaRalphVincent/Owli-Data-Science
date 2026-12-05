@@ -134,7 +134,6 @@ void main() {
   }
 
   group('Asynchronous Deck Library', () {
-    // TEST 1
     testWidgets('Shows loading until repository returns decks', (tester) async {
       final pending = Completer<void>();
 
@@ -166,7 +165,6 @@ void main() {
       expect(find.textContaining('6 flashcards to explore'), findsOneWidget);
     });
 
-    // TEST 2
     testWidgets('Failed library retrieval can be retried', (tester) async {
       repository.failReads = true;
 
@@ -185,7 +183,6 @@ void main() {
       expect(repository.fetchCalls, 2);
     });
 
-    // TEST 3
     testWidgets('Displays an empty library for a new user', (tester) async {
       repository = ControlledRepository(store: store, userId: 'new_user');
 
@@ -198,7 +195,6 @@ void main() {
       expect(find.textContaining('0 flashcards to explore'), findsOneWidget);
     });
 
-    // TEST 4
     testWidgets('Search filters decks without extra reads', (tester) async {
       await pumpLibrary(tester);
 
@@ -226,7 +222,6 @@ void main() {
       expect(repository.fetchCalls, originalCalls);
     });
 
-    // TEST 5
     testWidgets('Creates deck through repository with subject ID', (
       tester,
     ) async {
@@ -255,7 +250,6 @@ void main() {
       expect(created.description, 'Trees and graphs');
     });
 
-    // TEST 6
     testWidgets('Failed creation preserves draft and allows retry', (
       tester,
     ) async {
@@ -293,7 +287,6 @@ void main() {
       expect(find.byType(CreateDeckScreen), findsNothing);
     });
 
-    // TEST 7
     testWidgets('Prevents duplicate submission while saving', (tester) async {
       final pending = Completer<void>();
 
@@ -329,7 +322,6 @@ void main() {
       expect(repository.createCalls, 1);
     });
 
-    // TEST 8
     testWidgets('Returning from details reloads card counts', (tester) async {
       await pumpLibrary(tester);
 
@@ -350,7 +342,6 @@ void main() {
       expect(repository.fetchCalls, originalCalls + 1);
     });
 
-    // TEST 9
     testWidgets('Manual refresh retrieves current data', (tester) async {
       await pumpLibrary(tester);
 
@@ -365,7 +356,6 @@ void main() {
       expect(find.text('External Deck'), findsWidgets);
     });
 
-    // TEST 10
     testWidgets('Pending retrieval is safe after disposal', (tester) async {
       final pending = Completer<void>();
 

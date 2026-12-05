@@ -159,7 +159,6 @@ class MockStudyStore {
     return index;
   }
 
-  // UPDATE FLASHCARD
   Flashcard updateFlashcard({
     required String deckId,
     required String cardId,
@@ -203,7 +202,6 @@ class MockStudyStore {
     return updatedCard;
   }
 
-  // DELETE FLASHCARD
   void deleteFlashcard({required String deckId, required String cardId}) {
     final index = _findFlashcardIndex(deckId: deckId, cardId: cardId);
 
@@ -212,7 +210,6 @@ class MockStudyStore {
     _flashcards.removeAt(index);
   }
 
-  // SAVE COMPLETED SESSION RESULTS
   void saveSessionResults({
     required String userId,
     required String deckId,
@@ -253,7 +250,6 @@ class MockStudyStore {
     }
   }
 
-  // GET INDIVIDUAL CARD PROGRESS
   StudyProgress? progressForCard({
     required String userId,
     required String deckId,
@@ -262,7 +258,6 @@ class MockStudyStore {
     return _studyProgress[(userId, deckId, cardId)];
   }
 
-  // GET ALL PROGRESS FOR A USER'S DECK
   List<StudyProgress> progressForDeck({
     required String userId,
     required String deckId,
@@ -274,7 +269,6 @@ class MockStudyStore {
     );
   }
 
-  // GET CARDS THAT REQUIRE FURTHER REVIEW
   List<Flashcard> cardsNeedingReview({
     required String userId,
     required String deckId,
@@ -293,7 +287,6 @@ class MockStudyStore {
     );
   }
 
-  // REMOVE PROGRESS ASSOCIATED WITH A CARD
   void _removeCardProgress({required String deckId, required String cardId}) {
     _studyProgress.removeWhere(
       (key, progress) => progress.deckId == deckId && progress.cardId == cardId,
