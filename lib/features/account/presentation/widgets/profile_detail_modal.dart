@@ -11,7 +11,7 @@ enum ProfileModalAction {
   signOut,
 }
 
-/// Presents [ProfileDetailModal] matching `User Name_3.png`.
+/// Presents [ProfileDetailModal] over a dimmed cosmic scrim.
 Future<ProfileModalAction?> showProfileDetailModal(
   BuildContext context, {
   required String displayName,

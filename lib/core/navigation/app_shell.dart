@@ -1,10 +1,14 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
 import '../../features/account/presentation/screens/account_screen.dart';
+import '../../features/flashcards/data/repositories/mock_study_repository.dart';
 import '../../features/flashcards/domain/repositories/study_repository.dart';
+import '../../features/flashcards/domain/services/flashcard_generator_service.dart';
 import '../../features/flashcards/presentation/screens/create_deck_screen.dart';
 import '../../features/flashcards/presentation/screens/deck_library_screen.dart';
+import '../../features/flashcards/presentation/screens/review_generated_cards_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/notes/domain/models/note_item.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -18,11 +22,13 @@ class AppShell extends StatefulWidget {
     this.initialIndex = 0,
     this.studyRepository,
     this.studySubjectId,
+    this.flashcardGeneratorService,
   }) : assert(studyRepository == null || studySubjectId != null);
 
   final int initialIndex;
   final StudyRepository? studyRepository;
   final String? studySubjectId;
+  final FlashcardGeneratorService? flashcardGeneratorService;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -99,37 +105,74 @@ class _AppShellState extends State<AppShell>
   Future<void> _openQuickActions() async {
     if (_isQuickActionsOpen) return;
 
+    final List<NoteItem> savedNotes =
+        _notesKey.currentState?.currentNotes ?? const <NoteItem>[];
+
     setState(() => _isQuickActionsOpen = true);
-    QuickActionType? selected;
+    QuickActionsSheetResult? result;
     try {
-      selected = await showQuickActionsSheet(context);
+      result = await showQuickActionsSheet(
+        context,
+        availableNotes: savedNotes,
+        generatorService: widget.flashcardGeneratorService,
+      );
     } finally {
       if (mounted) {
         setState(() => _isQuickActionsOpen = false);
       }
     }
 
-    if (!mounted || selected == null) return;
+    if (!mounted || result == null) return;
 
-    switch (selected) {
-      case QuickActionType.newNote:
-        _selectTab(1);
-        await _notesKey.currentState?.openNewNote();
-      case QuickActionType.newDeck:
-        _selectTab(2);
-        final DeckLibraryScreenState? deckState = _deckLibraryKey.currentState;
-        if (deckState != null) {
-          await deckState.openCreateDeck();
-        } else {
-          await Navigator.of(context).push<DeckDraft>(
-            MaterialPageRoute<DeckDraft>(
-              builder: (_) => const CreateDeckScreen(),
-            ),
-          );
+    switch (result) {
+      case QuickActionShortcutResult(:final QuickActionType action):
+        switch (action) {
+          case QuickActionType.newNote:
+            _selectTab(1);
+            await _notesKey.currentState?.openNewNote();
+          case QuickActionType.newDeck:
+            _selectTab(2);
+            final DeckLibraryScreenState? deckState =
+                _deckLibraryKey.currentState;
+            if (deckState != null) {
+              await deckState.openCreateDeck();
+            } else {
+              await Navigator.of(context).push<DeckDraft>(
+                MaterialPageRoute<DeckDraft>(
+                  builder: (_) => const CreateDeckScreen(),
+                ),
+              );
+            }
+          case QuickActionType.newSubject:
+            _selectTab(1);
+            await _notesKey.currentState?.openNewSubjectDialog();
         }
-      case QuickActionType.newSubject:
-        _selectTab(1);
-        await _notesKey.currentState?.openNewSubjectDialog();
+      case GeneratedFlashcardsResult(
+        :final NoteItem sourceNote,
+        :final List<GeneratedFlashcardDraft> drafts,
+      ):
+        final DeckLibraryScreenState? deckState = _deckLibraryKey.currentState;
+        final StudyRepository repository =
+            widget.studyRepository ??
+            deckState?.repository ??
+            MockStudyRepository();
+        final String subjectId =
+            widget.studySubjectId ?? deckState?.subjectId ?? 'mock-subject';
+
+        final int? savedCount = await Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => ReviewGeneratedCardsScreen(
+              sourceNoteTitle: sourceNote.title,
+              initialDrafts: drafts,
+              repository: repository,
+              subjectId: subjectId,
+            ),
+          ),
+        );
+
+        if (!mounted || savedCount == null) return;
+        _selectTab(2);
+        await _deckLibraryKey.currentState?.reloadDecks();
     }
   }
 

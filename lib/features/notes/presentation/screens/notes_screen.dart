@@ -7,10 +7,8 @@ import '../../domain/models/note_item.dart';
 import '../widgets/new_subject_dialog.dart';
 import 'note_editor_screen.dart';
 
-/// Cosmic Purple Notes library matching `Notes_3.png`:
-/// header + mascot badge, search bar + `+ New Note` pill, horizontal subject
-/// filter pills + warm cream `+ Subject` pill, and straight (`0°`) white note
-/// cards.
+/// Cosmic Purple Notes library: header + mascot badge, search bar,
+/// subject filter pills, and note cards.
 class NotesScreen extends StatefulWidget {
   const NotesScreen({
     super.key,
@@ -99,6 +97,10 @@ class NotesScreenState extends State<NotesScreen> {
     final int idx = subject?.colorIndex ?? 0;
     return AppColors.subjectTags[idx % AppColors.subjectTags.length];
   }
+
+  /// Returns an unmodifiable snapshot of the user's currently saved notes
+  /// for consumers like Quick Actions & Owli AI.
+  List<NoteItem> get currentNotes => List<NoteItem>.unmodifiable(_notes);
 
   /// Opens the New Subject dialog from external triggers (e.g. Quick Actions).
   Future<void> openNewSubjectDialog() => _openNewSubjectDialog();
@@ -262,7 +264,6 @@ class NotesScreenState extends State<NotesScreen> {
               const _NotesHeader(),
               const SizedBox(height: 16),
 
-              // Search bar + "+ New Note" pill button row.
               Row(
                 children: <Widget>[
                   Expanded(
@@ -358,7 +359,6 @@ class NotesScreenState extends State<NotesScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Horizontal subject filter chips + warm cream "+ Subject" pill.
               // TODO(data): stream subjects from users/{uid}/subjects.
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

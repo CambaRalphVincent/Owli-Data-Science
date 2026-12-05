@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:owli/core/theme/app_colors.dart';
+import 'package:owli/core/widgets/owli_mascot_badge.dart';
 import 'package:owli/features/flashcards/data/mock/mock_study_store.dart';
-import 'package:owli/features/flashcards/domain/services/study_session_controller.dart';
+import 'package:owli/features/flashcards/domain/models/flashcard.dart';
 import 'package:owli/features/flashcards/domain/models/study_progress.dart';
+import 'package:owli/features/flashcards/domain/services/study_session_controller.dart';
+import 'package:owli/features/flashcards/presentation/screens/create_flashcard_screen.dart';
 import 'package:owli/features/flashcards/presentation/screens/deck_details_screen.dart';
 import 'package:owli/features/flashcards/presentation/screens/study_session_screen.dart';
 
@@ -20,7 +24,6 @@ void main() {
     );
   });
 
-  // CONFIGURE TEST VIEWPORT
   Future<void> configureViewport(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1200));
 
@@ -29,7 +32,6 @@ void main() {
     });
   }
 
-  // PUMP STUDY SESSION SCREEN
   Future<void> pumpStudyScreen(WidgetTester tester) async {
     await configureViewport(tester);
 
@@ -45,7 +47,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // TAP A CONTROL BY KEY
   Future<void> tapControl(WidgetTester tester, String key) async {
     final finder = find.byKey(ValueKey(key));
 
@@ -62,7 +63,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // MILESTONE 3.2 — INTERACTIVE FLASHCARD FLIP
   group('Study Session Screen', () {
     testWidgets('Initially displays question and hides answer', (tester) async {
       await pumpStudyScreen(tester);
@@ -208,7 +208,6 @@ void main() {
     });
   });
 
-  // MILESTONE 3.3 — STUDY SESSION RATING
   group('Study Session Rating', () {
     final gotItButton = find.byKey(const ValueKey('got_it_button'));
 
@@ -216,7 +215,6 @@ void main() {
       const ValueKey('still_learning_button'),
     );
 
-    // TEST 1
     testWidgets('Ratings are hidden until the answer is visible', (
       tester,
     ) async {
@@ -241,7 +239,6 @@ void main() {
       expect(stillLearningButton, findsNothing);
     });
 
-    // TEST 2
     testWidgets('Got It records outcome and advances the card', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -265,7 +262,6 @@ void main() {
       expect(indicator.value, 0.5);
     });
 
-    // TEST 3
     testWidgets('Still Learning records outcome and advances', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -283,7 +279,6 @@ void main() {
       expect(session.isAnswerVisible, isFalse);
     });
 
-    // TEST 4
     testWidgets('Duplicate button callbacks cannot rate another card', (
       tester,
     ) async {
@@ -307,7 +302,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    // TEST 5
     testWidgets('Complete a session with mixed ratings', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -334,7 +328,6 @@ void main() {
       expect(stillLearningButton, findsNothing);
     });
 
-    // TEST 6
     testWidgets('Study Again resets the completed session', (tester) async {
       await pumpStudyScreen(tester);
 
@@ -359,7 +352,6 @@ void main() {
       expect(find.text('1 of 2'), findsOneWidget);
     });
 
-    // TEST 7
     testWidgets('Complete a single-card study session', (tester) async {
       session = StudySessionController(
         deckId: 'deck_001',
@@ -380,7 +372,6 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
     });
 
-    // TEST 8
     testWidgets('Back to Study Decks returns the user to Deck Details', (
       tester,
     ) async {
@@ -623,6 +614,274 @@ void main() {
         expect(session.results['card_002'], StudyResult.stillLearning);
         expect(session.isCompleted, isTrue);
         expect(find.text('Session Complete!'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Reactive Owli Mascot Animations', () {
+    testWidgets(
+      'CreateFlashcardScreen reacts to FRONT/BACK focus and Save & Add Another celebration hop',
+      (WidgetTester tester) async {
+        await configureViewport(tester);
+
+        final List<FlashcardDraft> savedDrafts = <FlashcardDraft>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CreateFlashcardScreen(
+              deckTitle: 'Automata Theory',
+              onSubmit: (FlashcardDraft draft) async {
+                savedDrafts.add(draft);
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder auraFinder = find.byKey(
+          const ValueKey('flashcard_owli_aura'),
+        );
+        final Finder tiltFinder = find.byKey(
+          const ValueKey('flashcard_owli_focus_tilt'),
+        );
+        final Finder hopFinder = find.byKey(
+          const ValueKey('flashcard_owli_hop_transform'),
+        );
+
+        // Initially unfocused: neutral tilt & transparent aura.
+        expect(tester.widget<AnimatedRotation>(tiltFinder).turns, 0.0);
+        final BoxDecoration initialDecoration =
+            tester.widget<AnimatedContainer>(auraFinder).decoration!
+                as BoxDecoration;
+        expect(initialDecoration.color, Colors.transparent);
+
+        // Focus FRONT (Question) field -> #7C2AE8 purple halo & -4° tilt.
+        final Finder frontField = find.byType(TextFormField).at(0);
+        final Finder backField = find.byType(TextFormField).at(1);
+
+        await tester.tap(frontField);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<AnimatedRotation>(tiltFinder).turns,
+          closeTo(-4.0 / 360.0, 0.0001),
+        );
+        final BoxDecoration frontDecoration =
+            tester.widget<AnimatedContainer>(auraFinder).decoration!
+                as BoxDecoration;
+        expect(
+          frontDecoration.color,
+          const Color(0xFF7C2AE8).withValues(alpha: 0.24),
+        );
+
+        await tester.enterText(frontField, 'What is a DFA?');
+
+        // Focus BACK (Answer) field -> #F59E0B warm gold halo & +4° tilt.
+        await tester.tap(backField);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<AnimatedRotation>(tiltFinder).turns,
+          closeTo(4.0 / 360.0, 0.0001),
+        );
+        final BoxDecoration backDecoration =
+            tester.widget<AnimatedContainer>(auraFinder).decoration!
+                as BoxDecoration;
+        expect(
+          backDecoration.color,
+          const Color(0xFFF59E0B).withValues(alpha: 0.24),
+        );
+
+        await tester.enterText(backField, 'Deterministic Finite Automaton');
+
+        // Tap "Save & Add Another" -> unfocuses, increments saved count, and triggers celebration hop.
+        await tester.tap(
+          find.byKey(const ValueKey('save_and_add_another_button')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+
+        final Transform midHop = tester.widget<Transform>(hopFinder);
+        expect(midHop.transform.getTranslation().y, lessThan(-2.0));
+
+        await tester.pumpAndSettle();
+
+        expect(savedDrafts.length, 1);
+        expect(find.text('1 card added to Automata Theory'), findsOneWidget);
+        expect(tester.widget<AnimatedRotation>(tiltFinder).turns, 0.0);
+        final Transform settledHop = tester.widget<Transform>(hopFinder);
+        expect(settledHop.transform.getTranslation().y, closeTo(0.0, 0.01));
+      },
+    );
+
+    testWidgets(
+      'StudySessionScreen Study Coach Owli reacts to flip, drag peek, Got It hop, and Still Learning nod',
+      (WidgetTester tester) async {
+        await configureViewport(tester);
+
+        final DateTime now = DateTime(2026, 1, 1);
+        final StudySessionController threeCardSession = StudySessionController(
+          deckId: 'deck_coach',
+          cards: <Flashcard>[
+            Flashcard(
+              id: 'c1',
+              deckId: 'deck_coach',
+              front: 'Question 1',
+              back: 'Answer 1',
+              createdAt: now,
+              updatedAt: now,
+            ),
+            Flashcard(
+              id: 'c2',
+              deckId: 'deck_coach',
+              front: 'Question 2',
+              back: 'Answer 2',
+              createdAt: now,
+              updatedAt: now,
+            ),
+            Flashcard(
+              id: 'c3',
+              deckId: 'deck_coach',
+              front: 'Question 3',
+              back: 'Answer 3',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StudySessionScreen(
+              deckTitle: 'Coach Deck',
+              session: threeCardSession,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final OwliMascotBadge mascot = tester.widget<OwliMascotBadge>(
+          find.byType(OwliMascotBadge),
+        );
+        expect(mascot.size, 76);
+        expect(mascot.showOrbits, isTrue);
+
+        final Finder dragAuraFinder = find.byKey(
+          const ValueKey('study_owli_drag_aura'),
+        );
+        final Finder dragTiltFinder = find.byKey(
+          const ValueKey('study_owli_drag_tilt'),
+        );
+        final Finder reactionTransformFinder = find.byKey(
+          const ValueKey('study_owli_reaction_transform'),
+        );
+        final Finder ratingTiltFinder = find.byKey(
+          const ValueKey('study_owli_rating_tilt'),
+        );
+        final Finder reactionScaleFinder = find.byKey(
+          const ValueKey('study_owli_reaction_scale'),
+        );
+
+        // 1. Flip reaction pulse.
+        await tester.tap(find.byKey(const ValueKey('toggle_answer_button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+
+        final Transform midFlipScale = tester.widget<Transform>(
+          reactionScaleFinder,
+        );
+        expect(midFlipScale.transform.getMaxScaleOnAxis(), greaterThan(1.01));
+
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Transform>(reactionScaleFinder)
+              .transform
+              .getMaxScaleOnAxis(),
+          closeTo(1.0, 0.01),
+        );
+
+        // 2. Horizontal drag peek right (Got It -> mint aura + positive tilt) and left (Still Learning -> gold aura + negative tilt).
+        final Finder cardFinder = find.byKey(const ValueKey('study_flashcard'));
+        final TestGesture rightDrag = await tester.startGesture(
+          tester.getCenter(cardFinder),
+        );
+        await rightDrag.moveBy(const Offset(24, 0));
+        await tester.pump();
+        await rightDrag.moveBy(const Offset(36, 0));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(
+          tester.widget<AnimatedRotation>(dragTiltFinder).turns,
+          greaterThan(0.0),
+        );
+        final BoxDecoration rightAura =
+            tester.widget<AnimatedContainer>(dragAuraFinder).decoration!
+                as BoxDecoration;
+        expect(
+          rightAura.color,
+          AppColors.positiveMint.withValues(alpha: 0.24),
+        );
+        await rightDrag.up();
+        await tester.pumpAndSettle();
+
+        final TestGesture leftDrag = await tester.startGesture(
+          tester.getCenter(cardFinder),
+        );
+        await leftDrag.moveBy(const Offset(-24, 0));
+        await tester.pump();
+        await leftDrag.moveBy(const Offset(-36, 0));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(
+          tester.widget<AnimatedRotation>(dragTiltFinder).turns,
+          lessThan(0.0),
+        );
+        final BoxDecoration leftAura =
+            tester.widget<AnimatedContainer>(dragAuraFinder).decoration!
+                as BoxDecoration;
+        expect(
+          leftAura.color,
+          const Color(0xFFF59E0B).withValues(alpha: 0.24),
+        );
+        await leftDrag.up();
+        await tester.pumpAndSettle();
+
+        // 3. Got It rating reaction: cheerful upward hop + scale pulse.
+        await tester.tap(find.byKey(const ValueKey('got_it_button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 130));
+
+        expect(
+          tester
+              .widget<Transform>(reactionTransformFinder)
+              .transform
+              .getTranslation()
+              .y,
+          lessThan(-2.0),
+        );
+        expect(
+          tester
+              .widget<Transform>(reactionScaleFinder)
+              .transform
+              .getMaxScaleOnAxis(),
+          greaterThan(1.02),
+        );
+        await tester.pumpAndSettle();
+
+        // 4. Still Learning rating reaction: encouraging gentle head-tilt nod.
+        await tapControl(tester, 'toggle_answer_button');
+        await tester.tap(find.byKey(const ValueKey('still_learning_button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+
+        final Transform midNod = tester.widget<Transform>(ratingTiltFinder);
+        expect(midNod.transform.entry(0, 1).abs(), greaterThan(0.01));
+
+        await tester.pumpAndSettle();
+        final Transform settledNod = tester.widget<Transform>(ratingTiltFinder);
+        expect(settledNod.transform.entry(0, 1), closeTo(0.0, 0.001));
       },
     );
   });

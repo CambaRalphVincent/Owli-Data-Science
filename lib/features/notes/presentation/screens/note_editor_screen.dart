@@ -41,8 +41,7 @@ class NoteEditorResult {
   final List<SubjectItem> createdSubjects;
 }
 
-/// Cosmic Purple Create / Edit Note screen matching `New Note_3.png` and
-/// `Edit Note_3.png`. Plain-text multiline note body without formatting toolbar.
+/// Cosmic Purple Create / Edit Note screen with plain-text multiline body.
 class NoteEditorScreen extends StatefulWidget {
   const NoteEditorScreen({
     super.key,
@@ -196,7 +195,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         body: SafeArea(
           child: Column(
             children: <Widget>[
-              // Top Cosmic Navigation Bar.
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                 child: Row(
@@ -239,7 +237,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
 
-              // Decorative tilted pill right-aligned below header.
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 6, 22, 8),
                 child: Align(
@@ -252,7 +249,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
 
-              // Scrollable White CosmicCard Form (0° straight).
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -386,7 +382,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
 
-              // Bottom Cancel + Save Note / Save Changes bar.
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
                 child: Row(

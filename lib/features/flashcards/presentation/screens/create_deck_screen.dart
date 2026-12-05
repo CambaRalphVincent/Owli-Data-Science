@@ -53,10 +53,6 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
     super.dispose();
   }
 
-  // ==================================================
-  // ASYNCHRONOUS DECK SAVING
-  // ==================================================
-
   Future<void> _submitDeck() async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;

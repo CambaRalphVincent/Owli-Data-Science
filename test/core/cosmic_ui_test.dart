@@ -162,7 +162,7 @@ void main() {
 
   group('AppShell & QuickActionsSheet', () {
     testWidgets(
-      'center + button opens QuickActionsSheet with only 3 MVP shortcuts',
+      'center + button opens QuickActionsSheet with Instant Shortcuts and Owli AI controls',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -183,7 +183,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Quick Actions'), findsOneWidget);
+        expect(find.text('Quick Actions & Owli AI'), findsOneWidget);
         expect(find.text('Instant Shortcuts'), findsOneWidget);
         expect(find.byKey(const ValueKey('quick_actions_close_button')),
             findsOneWidget);
@@ -192,8 +192,14 @@ void main() {
         expect(find.text('+ New Deck'), findsOneWidget);
         expect(find.text('+ New Subject'), findsOneWidget);
 
-        // Ensure no AI flashcard generator UI is present.
-        expect(find.textContaining('AI'), findsNothing);
+        // Owli AI note-to-flashcard controls are present below the shortcuts.
+        expect(find.text('Owli AI · Generate from Note'), findsOneWidget);
+        expect(find.byKey(const ValueKey('ai_note_selector')), findsOneWidget);
+        expect(find.text('Select a saved note...'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('ai_generate_flashcards_button')),
+          findsOneWidget,
+        );
 
         // Close via the X button.
         await tester.tap(

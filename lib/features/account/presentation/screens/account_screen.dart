@@ -8,8 +8,8 @@ import '../../../auth/data/auth_repository.dart';
 import '../widgets/profile_detail_modal.dart';
 import 'edit_profile_screen.dart';
 
-/// Cosmic Purple Account tab matching `Account_3.png`, wired to
-/// [ProfileDetailModal], [EditProfileScreen], and existing sign-out logic.
+/// Cosmic Purple Account tab wired to [ProfileDetailModal],
+/// [EditProfileScreen], and sign-out actions.
 class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
@@ -116,7 +116,6 @@ class _AccountScreenState extends State<AccountScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
           children: <Widget>[
-              // Header: Mascot badge + Account title + subtitle + tilted pills.
               const Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
@@ -169,7 +168,6 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 22),
 
-              // Tappable Profile Card -> opens ProfileDetailModal.
               CosmicEntrance(
                 index: 1,
                 child: CosmicCard(
@@ -277,7 +275,6 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Full-width white pill Sign Out button with destructive red text.
               CosmicEntrance(
                 index: 4,
                 child: ElevatedButton(

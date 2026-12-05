@@ -14,7 +14,7 @@ class SubjectDraft {
   final int colorIndex;
 }
 
-/// Cosmic Purple New Subject modal matching `Add Subj_3.png`.
+/// Presents [NewSubjectDialog] over a dimmed cosmic scrim.
 Future<SubjectDraft?> showNewSubjectDialog(BuildContext context) {
   return showDialog<SubjectDraft>(
     context: context,

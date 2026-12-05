@@ -6,7 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
 
-/// Cosmic Purple Edit Profile screen matching `Edit Prrofile_3.png`.
+/// Cosmic Purple Edit Profile screen.
 ///
 /// Updates the authenticated Firebase user's `displayName` when Firebase is
 /// initialized and returns the trimmed username to the caller.

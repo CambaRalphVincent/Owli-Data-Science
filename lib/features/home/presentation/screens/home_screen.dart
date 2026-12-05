@@ -22,10 +22,9 @@ class HomeRecentNote {
   final bool warmAccent;
 }
 
-/// Cosmic Purple Home dashboard matching `homapage_3.png`:
-/// greeting + mascot header, "Continue Studying" hero card, "Jump back in"
-/// recent note cards, and "Your Progress so far" segmented mastery ring +
-/// stat pills.
+/// Cosmic Purple Home dashboard: greeting + mascot header,
+/// "Continue Studying" hero card, "Jump back in" recent note cards, and
+/// "Your Progress so far" segmented mastery ring + stat pills.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -129,7 +128,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 _HomeHeader(userName: userName),
                 const SizedBox(height: 18),
 
-                // Continue Studying hero card with layered lavender back-plate + shimmer.
                 CosmicEntrance(
                   index: 0,
                   child: CosmicCard(
@@ -205,7 +203,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 22),
 
-              // Jump back in header + 2 side-by-side straight white note cards.
               Row(
                 children: <Widget>[
                   const Expanded(
@@ -297,7 +294,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               const SizedBox(height: 22),
 
-              // Your Progress so far card.
               CosmicEntrance(
                 index: 3,
                 child: CosmicCard(

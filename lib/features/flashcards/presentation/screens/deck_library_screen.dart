@@ -9,23 +9,19 @@ import '../../domain/repositories/study_repository.dart';
 import 'create_deck_screen.dart';
 import 'deck_details_screen.dart';
 
-/// Cosmic Purple Study / Deck Library screen matching `Study_3.png`:
-/// `"Let's go\nStudy!"` + mascot header, `"Featured deck"` hero card,
-/// `"Study Decks"` section with `+ New Deck` and `Filter` pills, and straight
-/// (`0°`) white deck cards.
+/// Cosmic Purple Study / Deck Library screen: greeting + mascot header,
+/// `"Featured deck"` hero card, `"Study Decks"` list, and deck cards.
 class DeckLibraryScreen extends StatefulWidget {
   final StudyRepository? repository;
   final String? subjectId;
   final Widget Function(BuildContext, Deck)? detailsBuilder;
   final bool showBackground;
 
-  // Backward-compatible mock preview.
   const DeckLibraryScreen({super.key, this.showBackground = true})
     : repository = null,
       subjectId = null,
       detailsBuilder = null;
 
-  // Explicit repository injection.
   const DeckLibraryScreen.withRepository({
     super.key,
     required StudyRepository this.repository,
@@ -84,10 +80,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     super.dispose();
   }
 
-  // ==================================================
-  // ASYNCHRONOUS LIBRARY LOADING
-  // ==================================================
-
   Future<void> _loadDecks() async {
     if (!mounted || _isLoading) {
       return;
@@ -137,9 +129,14 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     }
   }
 
-  // ==================================================
-  // CREATE DECK
-  // ==================================================
+  /// Active repository backing this deck library.
+  StudyRepository get repository => _repository;
+
+  /// Active subject identifier used when creating decks from this library.
+  String get subjectId => _subjectId;
+
+  /// Reloads decks and card counts from [_repository].
+  Future<void> reloadDecks() => _loadDecks();
 
   /// Opens the Create Deck flow from external triggers (e.g. Quick Actions).
   Future<void> openCreateDeck() => _createDeck();
@@ -191,10 +188,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     }
   }
 
-  // ==================================================
-  // OPEN DECK DETAILS
-  // ==================================================
-
   Future<void> _openDeck(Deck deck) async {
     if (_isBusy || _hasError) {
       return;
@@ -235,10 +228,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
       }
     });
   }
-
-  // ==================================================
-  // SCREEN
-  // ==================================================
 
   @override
   Widget build(BuildContext context) {
@@ -494,10 +483,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     );
   }
 
-  // ==================================================
-  // FEATURED DECK CARD
-  // ==================================================
-
   Widget _buildFeaturedDeckCard(Deck deck) {
     final int cardCount = _cardCounts[deck.id] ?? 0;
     final String subtitle = deck.description.isNotEmpty
@@ -593,10 +578,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     );
   }
 
-  // ==================================================
-  // DECK CARD (0° STRAIGHT WHITE CARD)
-  // ==================================================
-
   Widget _buildDeckCard(Deck deck, int index) {
     final int cardCount = _cardCounts[deck.id] ?? 0;
     final bool warmAccent = index.isOdd;
@@ -691,10 +672,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     ),
     );
   }
-
-  // ==================================================
-  // EMPTY & ERROR STATES
-  // ==================================================
 
   Widget _buildEmptyState() {
     return CosmicCard(

@@ -2,6 +2,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/flashcards/data/services/mock_flashcard_generator_service.dart';
+import '../../features/flashcards/domain/services/flashcard_generator_service.dart';
+import '../../features/notes/domain/models/note_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/cosmic_motion.dart';
@@ -14,33 +17,76 @@ enum QuickActionType {
   newSubject,
 }
 
-/// Presents [QuickActionsSheet] over a dimmed cosmic scrim and resolves to the
-/// selected [QuickActionType], or `null` if dismissed.
-Future<QuickActionType?> showQuickActionsSheet(BuildContext context) {
-  return showModalBottomSheet<QuickActionType>(
+/// Outcome returned when [QuickActionsSheet] completes an action.
+sealed class QuickActionsSheetResult {
+  const QuickActionsSheetResult();
+}
+
+/// Returned when the user taps one of the 3 Instant Shortcut tiles.
+class QuickActionShortcutResult extends QuickActionsSheetResult {
+  const QuickActionShortcutResult(this.action);
+
+  final QuickActionType action;
+}
+
+/// Returned when Owli AI finishes generating flashcard drafts from a note.
+class GeneratedFlashcardsResult extends QuickActionsSheetResult {
+  const GeneratedFlashcardsResult({
+    required this.sourceNote,
+    required this.drafts,
+  });
+
+  final NoteItem sourceNote;
+  final List<GeneratedFlashcardDraft> drafts;
+}
+
+/// Presents [QuickActionsSheet] over a dimmed cosmic scrim and resolves to a
+/// [QuickActionsSheetResult], or `null` if dismissed.
+Future<QuickActionsSheetResult?> showQuickActionsSheet(
+  BuildContext context, {
+  List<NoteItem> availableNotes = const <NoteItem>[],
+  FlashcardGeneratorService? generatorService,
+}) {
+  return showModalBottomSheet<QuickActionsSheetResult>(
     context: context,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => const QuickActionsSheet(),
+    builder: (_) => QuickActionsSheet(
+      availableNotes: availableNotes,
+      generatorService: generatorService,
+    ),
   );
 }
 
-/// Cosmic Purple white bottom sheet matching the Owli Quick Actions mockup:
-/// overlapping expressive [OwliMascotBadge], `"Quick Actions"` title, close
-/// `X` button, `"Instant Shortcuts"` heading, and ONLY the 3 MVP instant
-/// shortcut tiles (`+ New Note`, `+ New Deck`, `+ New Subject`).
+/// Cosmic Purple white bottom sheet combining the 3 instant shortcuts
+/// (`+ New Note`, `+ New Deck`, `+ New Subject`) with the
+/// `"Owli AI · Generate from Note"` flashcard generator section.
 class QuickActionsSheet extends StatefulWidget {
   const QuickActionsSheet({
     super.key,
+    this.availableNotes = const <NoteItem>[],
+    this.generatorService,
     this.onActionSelected,
+    this.onFlashcardsGenerated,
     this.enableAmbientMotion,
   });
 
+  /// Saved notes offered in the Owli AI note selector.
+  final List<NoteItem> availableNotes;
+
+  /// Service used to transform a selected note into flashcard drafts.
+  /// Defaults to [MockFlashcardGeneratorService] when omitted.
+  final FlashcardGeneratorService? generatorService;
+
   /// Optional callback invoked when a shortcut is tapped. When omitted, the
-  /// sheet pops with the selected [QuickActionType].
+  /// sheet pops with a [QuickActionShortcutResult].
   final ValueChanged<QuickActionType>? onActionSelected;
+
+  /// Optional callback invoked when AI generation succeeds. When omitted, the
+  /// sheet pops with a [GeneratedFlashcardsResult].
+  final ValueChanged<GeneratedFlashcardsResult>? onFlashcardsGenerated;
 
   /// Optional override for the continuous cosmic aura & orbiting sparkles loop.
   /// Defaults to `false` inside `TestWidgetsFlutterBinding` so `pumpAndSettle()`
@@ -62,6 +108,8 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
   static const int _entranceTotalMs = _entranceDelayMs + _entranceActiveMs;
   static const Duration _ambientPeriod = Duration(milliseconds: 3200);
 
+  final GlobalKey _noteSelectorKey = GlobalKey();
+
   late final AnimationController _entranceController;
   late final CurvedAnimation _entranceActiveWindow;
   late final CurvedAnimation _entranceOpacity;
@@ -74,6 +122,14 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
 
   AnimationController? _ambientController;
   QuickActionType? _pressedAction;
+
+  NoteItem? _selectedNote;
+  bool _isNoteMenuOpen = false;
+  bool _isGenerating = false;
+  String? _generationError;
+
+  FlashcardGeneratorService get _generatorService =>
+      widget.generatorService ?? const MockFlashcardGeneratorService();
 
   @override
   void initState() {
@@ -178,6 +234,10 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
     if (oldWidget.enableAmbientMotion != widget.enableAmbientMotion) {
       _syncAmbientController();
     }
+    if (_selectedNote != null &&
+        !widget.availableNotes.any((NoteItem n) => n.id == _selectedNote!.id)) {
+      _selectedNote = null;
+    }
   }
 
   void _syncAmbientController() {
@@ -212,14 +272,16 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
   }
 
   void _select(BuildContext context, QuickActionType action) {
+    if (_isGenerating) return;
     if (widget.onActionSelected != null) {
       widget.onActionSelected!(action);
       return;
     }
-    Navigator.of(context).pop(action);
+    Navigator.of(context).pop(QuickActionShortcutResult(action));
   }
 
   void _onTileHighlightChanged(QuickActionType action, bool highlighted) {
+    if (_isGenerating) return;
     if (highlighted) {
       if (_pressedAction != action) {
         setState(() => _pressedAction = action);
@@ -228,6 +290,117 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
     } else if (_pressedAction == action) {
       setState(() => _pressedAction = null);
       _flareController.reverse();
+    }
+  }
+
+  Future<void> _openNotePicker() async {
+    if (_isGenerating || widget.availableNotes.isEmpty) return;
+
+    Rect? triggerRect;
+    final RenderObject? renderObject =
+        _noteSelectorKey.currentContext?.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      final Offset topLeft = renderObject.localToGlobal(Offset.zero);
+      triggerRect = topLeft & renderObject.size;
+    }
+
+    setState(() => _isNoteMenuOpen = true);
+    NoteItem? picked;
+    try {
+      picked = await showGeneralDialog<NoteItem>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss saved note picker',
+        barrierColor: const Color(0xFF140933).withValues(alpha: 0.42),
+        transitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (
+          BuildContext dialogContext,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+        ) {
+          return _SavedNotePickerMenuDialog(
+            notes: widget.availableNotes,
+            selectedNoteId: _selectedNote?.id,
+            triggerRect: triggerRect,
+          );
+        },
+        transitionBuilder: (
+          BuildContext dialogContext,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+          Widget child,
+        ) {
+          final Animation<double> curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          );
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isNoteMenuOpen = false);
+      }
+    }
+
+    if (!mounted || picked == null) return;
+    setState(() {
+      _selectedNote = picked;
+      _generationError = null;
+    });
+  }
+
+  Future<void> _generateFlashcards() async {
+    final NoteItem? note = _selectedNote;
+    if (note == null || _isGenerating) return;
+
+    setState(() {
+      _isGenerating = true;
+      _generationError = null;
+    });
+    _flareController.forward();
+
+    try {
+      final List<GeneratedFlashcardDraft> drafts = await _generatorService
+          .generateFromNote(
+            noteTitle: note.title,
+            noteBody: note.body,
+          );
+
+      if (!mounted) return;
+      if (drafts.isEmpty) {
+        throw StateError('No flashcards could be generated from this note.');
+      }
+
+      final GeneratedFlashcardsResult result = GeneratedFlashcardsResult(
+        sourceNote: note,
+        drafts: drafts,
+      );
+
+      if (widget.onFlashcardsGenerated != null) {
+        setState(() => _isGenerating = false);
+        _flareController.reverse();
+        widget.onFlashcardsGenerated!(result);
+        return;
+      }
+
+      Navigator.of(context).pop(result);
+    } catch (error) {
+      debugPrint('Owli AI generation failed: ${error.runtimeType}');
+      if (!mounted) return;
+      _flareController.reverse();
+      setState(() {
+        _isGenerating = false;
+        _generationError =
+            'Owli could not generate flashcards right now. Please try again.';
+      });
     }
   }
 
@@ -240,7 +413,8 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
     };
   }
 
-  double get _reactionScale => _pressedAction != null ? 1.10 : 1.0;
+  double get _reactionScale =>
+      (_pressedAction != null || _isGenerating) ? 1.10 : 1.0;
 
   @override
   Widget build(BuildContext context) {
@@ -258,10 +432,16 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
           ])
         : _flareAnimation;
 
+    final bool hasNotes = widget.availableNotes.isNotEmpty;
+    final String selectorText = !hasNotes
+        ? 'No saved notes yet'
+        : (_selectedNote?.title ?? 'Select a saved note...');
+
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+      child: SingleChildScrollView(
+        clipBehavior: Clip.none,
+        padding: const EdgeInsets.fromLTRB(18, 28, 18, 28),
         child: Stack(
           alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
@@ -297,7 +477,9 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                             child: IconButton(
                               key: const ValueKey('quick_actions_close_button'),
                               tooltip: 'Close',
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: _isGenerating
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
                               style: IconButton.styleFrom(
                                 backgroundColor: AppColors.softLavender,
                                 foregroundColor: AppColors.deepPlum,
@@ -310,16 +492,16 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Quick Actions',
+                          'Quick Actions & Owli AI',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppColors.deepPlum,
-                            fontSize: 22,
+                            fontSize: 21,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         const Text(
                           'Instant Shortcuts',
                           style: TextStyle(
@@ -387,6 +569,224 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                               ),
                             ),
                           ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Divider(
+                            color: AppColors.lavenderBorder,
+                            height: 1,
+                            thickness: 1.2,
+                          ),
+                        ),
+                        const Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              color: AppColors.primaryPurple,
+                              size: 16,
+                            ),
+                            SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Owli AI · Generate from Note',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.deepPlum,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Material(
+                          key: _noteSelectorKey,
+                          color: AppColors.softLavender,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusInput,
+                            ),
+                            side: BorderSide(
+                              color: _isNoteMenuOpen
+                                  ? AppColors.primaryPurple
+                                  : AppColors.lavenderBorder,
+                              width: _isNoteMenuOpen ? 1.6 : 1.2,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: const ValueKey('ai_note_selector'),
+                            onTap: (hasNotes && !_isGenerating)
+                                ? _openNotePicker
+                                : null,
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusInput,
+                            ),
+                            child: SizedBox(
+                              height: 52,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.description_outlined,
+                                      color: hasNotes
+                                          ? AppColors.primaryPurple
+                                          : AppColors.mutedPlum.withValues(
+                                              alpha: 0.55,
+                                            ),
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        selectorText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: _selectedNote != null
+                                              ? AppColors.deepPlum
+                                              : AppColors.mutedPlum.withValues(
+                                                  alpha: hasNotes ? 0.85 : 0.60,
+                                                ),
+                                          fontSize: 14.5,
+                                          fontWeight: _selectedNote != null
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    AnimatedRotation(
+                                      turns: _isNoteMenuOpen ? 0.5 : 0.0,
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      child: Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        color: hasNotes
+                                            ? AppColors.primaryPurple
+                                            : AppColors.mutedPlum.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                        size: 22,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_generationError != null) ...<Widget>[
+                          const SizedBox(height: 10),
+                          Container(
+                            key: const ValueKey('ai_generation_error'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.destructiveRed.withValues(
+                                alpha: 0.09,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.destructiveRed.withValues(
+                                  alpha: 0.30,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.error_outline_rounded,
+                                  color: AppColors.destructiveRed,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _generationError!,
+                                    style: const TextStyle(
+                                      color: AppColors.destructiveRed,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          key: const ValueKey('ai_generate_flashcards_button'),
+                          onPressed: (_selectedNote != null && !_isGenerating)
+                              ? _generateFlashcards
+                              : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primaryPurple,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: AppColors.primaryPurple
+                                .withValues(alpha: 0.38),
+                            disabledForegroundColor: Colors.white.withValues(
+                              alpha: 0.82,
+                            ),
+                            minimumSize: const Size(double.infinity, 52),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: _isGenerating
+                              ? const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    SizedBox(width: 10),
+                                    Flexible(
+                                      child: Text(
+                                        'Owli is reading your note...',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(Icons.auto_awesome_rounded, size: 19),
+                                    SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'Generate Flashcards',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                         ),
                       ],
                     ),
@@ -463,6 +863,188 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SavedNotePickerMenuDialog extends StatelessWidget {
+  const _SavedNotePickerMenuDialog({
+    required this.notes,
+    required this.selectedNoteId,
+    required this.triggerRect,
+  });
+
+  final List<NoteItem> notes;
+  final String? selectedNoteId;
+  final Rect? triggerRect;
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaQueryData mq = MediaQuery.of(context);
+    final Size screenSize = mq.size;
+    final EdgeInsets safePadding = mq.padding;
+
+    final double menuWidth = triggerRect != null
+        ? math.max(triggerRect!.width, 240.0).clamp(240.0, screenSize.width - 36)
+        : (screenSize.width - 44).clamp(240.0, 360.0);
+
+    final double maxMenuHeight = math.min(
+      300.0,
+      screenSize.height - safePadding.top - safePadding.bottom - 48,
+    );
+
+    final Widget menuCard = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24.0),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.cosmicGradientBottom.withValues(alpha: 0.28),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Material(
+        key: const ValueKey('ai_note_picker_menu'),
+        color: AppColors.cardSurface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24.0),
+          side: const BorderSide(color: AppColors.lavenderBorder, width: 1.4),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: menuWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxMenuHeight),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(10),
+              itemCount: notes.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
+              itemBuilder: (BuildContext context, int index) {
+                final NoteItem note = notes[index];
+                final bool isSelected = note.id == selectedNoteId;
+
+                return Material(
+                  color: isSelected
+                      ? AppColors.softLavender
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey<String>('ai_note_option_${note.id}'),
+                    onTap: () => Navigator.of(context).pop(note),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primaryPurple
+                                  : AppColors.softLavender,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.description_outlined,
+                              size: 16,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.primaryPurple,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  note.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AppColors.deepPlum,
+                                    fontSize: 14.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w800
+                                        : FontWeight.w700,
+                                  ),
+                                ),
+                                if (note.body.trim().isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    note.body,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.mutedPlum,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (isSelected) ...<Widget>[
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.check_rounded,
+                              color: AppColors.primaryPurple,
+                              size: 20,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (triggerRect == null) {
+      return SafeArea(child: Center(child: menuCard));
+    }
+
+    final double left = triggerRect!.left.clamp(
+      18.0,
+      math.max(18.0, screenSize.width - menuWidth - 18.0),
+    );
+    final double estimatedHeight = math.min(
+      maxMenuHeight,
+      (notes.length * 64.0) + 20.0,
+    );
+    final double aboveTop = triggerRect!.top - estimatedHeight - 8.0;
+    final double belowTop = triggerRect!.bottom + 8.0;
+    final double preferredTop =
+        aboveTop >= safePadding.top + 16.0 ? aboveTop : belowTop;
+    final double maxTop = math.max(
+      safePadding.top + 16.0,
+      screenSize.height - safePadding.bottom - estimatedHeight - 16.0,
+    );
+    final double top = preferredTop.clamp(safePadding.top + 16.0, maxTop);
+
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: left,
+          top: top,
+          child: menuCard,
+        ),
+      ],
     );
   }
 }
@@ -561,7 +1143,6 @@ class _QuickActionsCosmicAuraPainter extends CustomPainter {
           (1.0 + (0.24 * flareValue));
       final Color color = sparkleColors[i];
 
-      // Subtle glow behind each sparkle.
       canvas.drawCircle(
         pos,
         arm * 1.15,

@@ -123,7 +123,6 @@ class _CosmicCardState extends State<CosmicCard> {
     Widget card = widget.showBackPlate
         ? Stack(
             children: <Widget>[
-              // Top-right soft lavender back-plate peek (0° straight).
               Positioned(
                 left: 20,
                 right: 10,
@@ -136,7 +135,6 @@ class _CosmicCardState extends State<CosmicCard> {
                   ),
                 ),
               ),
-              // Bottom-left soft lavender back-plate peek (0° straight).
               Positioned(
                 left: 10,
                 right: 22,
