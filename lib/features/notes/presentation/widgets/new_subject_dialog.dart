@@ -1,4 +1,6 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -28,17 +30,122 @@ class NewSubjectDialog extends StatefulWidget {
   State<NewSubjectDialog> createState() => _NewSubjectDialogState();
 }
 
-class _NewSubjectDialogState extends State<NewSubjectDialog> {
+class _NewSubjectDialogState extends State<NewSubjectDialog>
+    with TickerProviderStateMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
   int _selectedColorIndex = 0;
+  bool _hasSubjectName = false;
+  double _swatchTiltDirection = 1.0;
+
+  late final AnimationController _entranceController;
+  late final Animation<double> _entranceScale;
+  late final Animation<double> _entranceTiltRad;
+
+  late final AnimationController _swatchBounceController;
+  late final Animation<double> _swatchBounceScale;
+  late final Animation<double> _swatchBounceTiltRad;
 
   static const double _badgeSize = 78;
   static const double _badgeOverlap = _badgeSize / 2;
+  static const double _auraSize = 94;
+  static const double _degToRad = math.pi / 180.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController.addListener(_handleNameChanged);
+
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _entranceScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.68, end: 1.08)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 56,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.08, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 44,
+      ),
+    ]).animate(_entranceController);
+
+    _entranceTiltRad = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.0, end: -6.0 * _degToRad)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 28,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: -6.0 * _degToRad, end: 6.0 * _degToRad)
+            .chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 38,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 6.0 * _degToRad, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 34,
+      ),
+    ]).animate(_entranceController);
+
+    _swatchBounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _swatchBounceScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 1.09)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 50,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.09, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 50,
+      ),
+    ]).animate(_swatchBounceController);
+
+    _swatchBounceTiltRad = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.0, end: 4.5 * _degToRad)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 50,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 4.5 * _degToRad, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 50,
+      ),
+    ]).animate(_swatchBounceController);
+
+    _entranceController.forward();
+  }
+
+  void _handleNameChanged() {
+    final bool hasName = _nameController.text.trim().isNotEmpty;
+    if (hasName != _hasSubjectName) {
+      setState(() => _hasSubjectName = hasName);
+    }
+  }
+
+  void _onColorSelected(int index) {
+    if (index == _selectedColorIndex) return;
+    setState(() {
+      _selectedColorIndex = index;
+      _swatchTiltDirection = index.isEven ? -1.0 : 1.0;
+    });
+    _swatchBounceController.forward(from: 0.0);
+  }
 
   @override
   void dispose() {
+    _nameController.removeListener(_handleNameChanged);
     _nameController.dispose();
+    _swatchBounceController.dispose();
+    _entranceController.dispose();
     super.dispose();
   }
 
@@ -55,13 +162,21 @@ class _NewSubjectDialogState extends State<NewSubjectDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final Color selectedColor = AppColors.subjectTags[_selectedColorIndex];
+    final Listenable mascotMotion = Listenable.merge(<Listenable>[
+      _entranceController,
+      _swatchBounceController,
+    ]);
+
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: SingleChildScrollView(
+        clipBehavior: Clip.none,
         child: Stack(
           alignment: Alignment.topCenter,
+          clipBehavior: Clip.none,
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.only(top: _badgeOverlap),
@@ -214,8 +329,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog> {
                               final bool isSelected =
                                   index == _selectedColorIndex;
                               return InkResponse(
-                                onTap: () =>
-                                    setState(() => _selectedColorIndex = index),
+                                onTap: () => _onColorSelected(index),
                                 radius: 24,
                                 child: Semantics(
                                   label: 'Color tag ${index + 1}',
@@ -316,7 +430,73 @@ class _NewSubjectDialogState extends State<NewSubjectDialog> {
               ),
               ),
             ),
-            const OwliMascotBadge.modal(),
+            SizedBox(
+              width: _badgeSize,
+              height: _badgeSize,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Positioned(
+                    width: _auraSize,
+                    height: _auraSize,
+                    child: IgnorePointer(
+                      child: AnimatedContainer(
+                        key: const ValueKey('new_subject_owli_aura'),
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        width: _auraSize,
+                        height: _auraSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: <Color>[
+                              selectedColor.withValues(alpha: 0.42),
+                              selectedColor.withValues(alpha: 0.16),
+                              selectedColor.withValues(alpha: 0.0),
+                            ],
+                            stops: const <double>[0.45, 0.78, 1.0],
+                          ),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: selectedColor.withValues(alpha: 0.34),
+                              blurRadius: 22,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  AnimatedBuilder(
+                    animation: mascotMotion,
+                    builder: (BuildContext context, Widget? child) {
+                      final double scale =
+                          _entranceScale.value * _swatchBounceScale.value;
+                      final double tiltRad =
+                          _entranceTiltRad.value +
+                          (_swatchBounceTiltRad.value * _swatchTiltDirection);
+                      return Transform.scale(
+                        key: const ValueKey('new_subject_owli_scale'),
+                        scale: scale,
+                        child: Transform.rotate(
+                          key: const ValueKey('new_subject_owli_tilt'),
+                          angle: tiltRad,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: AnimatedRotation(
+                      key: const ValueKey('new_subject_owli_typing_tilt'),
+                      turns: _hasSubjectName ? 3.5 / 360.0 : 0.0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: const OwliMascotBadge.modal(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

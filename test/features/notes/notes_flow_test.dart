@@ -1,6 +1,9 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+﻿import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:owli/core/navigation/app_shell.dart';
+import 'package:owli/core/theme/app_colors.dart';
 import 'package:owli/core/theme/app_theme.dart';
 import 'package:owli/core/widgets/owli_mascot_badge.dart';
 import 'package:owli/features/notes/domain/models/note_item.dart';
@@ -262,6 +265,118 @@ void main() {
       expect(mascotRect.top, greaterThanOrEqualTo(48));
       expect(keepItUpRect.top, greaterThanOrEqualTo(48));
       expect(timeToStudyRect.top, greaterThanOrEqualTo(48));
+    },
+  );
+
+  testWidgets(
+    'NewSubjectDialog Owli mascot reacts to color swatch taps and typing',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(_wrapNotesScreen());
+
+      await tester.tap(find.byKey(const ValueKey('notes_add_subject_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('Owli mascot'), findsWidgets);
+
+      final Finder auraFinder = find.byKey(
+        const ValueKey('new_subject_owli_aura'),
+      );
+      final Finder scaleFinder = find.byKey(
+        const ValueKey('new_subject_owli_scale'),
+      );
+      final Finder tiltFinder = find.byKey(
+        const ValueKey('new_subject_owli_tilt'),
+      );
+      final Finder typingTiltFinder = find.byKey(
+        const ValueKey('new_subject_owli_typing_tilt'),
+      );
+
+      expect(auraFinder, findsOneWidget);
+      expect(tester.getSize(auraFinder), const Size(94, 94));
+
+      Color auraShadowColor() {
+        final AnimatedContainer aura = tester.widget<AnimatedContainer>(
+          auraFinder,
+        );
+        final BoxDecoration decoration = aura.decoration! as BoxDecoration;
+        return decoration.boxShadow!.first.color;
+      }
+
+      double currentScale() {
+        final Transform transform = tester.widget<Transform>(scaleFinder);
+        return transform.transform.storage[0];
+      }
+
+      double currentTiltRad() {
+        final Transform transform = tester.widget<Transform>(tiltFinder);
+        return math.atan2(
+          transform.transform.storage[1],
+          transform.transform.storage[0],
+        );
+      }
+
+      // Initial state after entrance settles.
+      expect(
+        auraShadowColor(),
+        AppColors.subjectTags[0].withValues(alpha: 0.34),
+      );
+      expect(currentScale(), closeTo(1.0, 0.001));
+      expect(currentTiltRad(), closeTo(0.0, 0.001));
+      expect(
+        tester.widget<AnimatedRotation>(typingTiltFinder).turns,
+        closeTo(0.0, 0.0001),
+      );
+
+      // Tap Color tag 2 (index 1, odd -> positive bounce tilt & new aura color).
+      await tester.tap(find.bySemanticsLabel('Color tag 2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+
+      expect(
+        auraShadowColor(),
+        AppColors.subjectTags[1].withValues(alpha: 0.34),
+      );
+      expect(currentScale(), greaterThan(1.01));
+      expect(currentTiltRad(), greaterThan(0.0));
+
+      await tester.pumpAndSettle();
+      expect(currentScale(), closeTo(1.0, 0.001));
+      expect(currentTiltRad(), closeTo(0.0, 0.001));
+
+      // Tap Color tag 3 (index 2, even -> negative bounce tilt & updated aura color).
+      await tester.tap(find.bySemanticsLabel('Color tag 3'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+
+      expect(
+        auraShadowColor(),
+        AppColors.subjectTags[2].withValues(alpha: 0.34),
+      );
+      expect(currentScale(), greaterThan(1.01));
+      expect(currentTiltRad(), lessThan(0.0));
+
+      await tester.pumpAndSettle();
+      expect(currentScale(), closeTo(1.0, 0.001));
+      expect(currentTiltRad(), closeTo(0.0, 0.001));
+
+      // Typing a subject name tilts Owli slightly (+3.5°); clearing returns to 0°.
+      final Finder nameField = find.widgetWithText(
+        TextFormField,
+        'e.g. Biology 101',
+      );
+      await tester.enterText(nameField, 'Astronomy');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AnimatedRotation>(typingTiltFinder).turns,
+        closeTo(3.5 / 360.0, 0.0001),
+      );
+
+      await tester.enterText(nameField, '');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AnimatedRotation>(typingTiltFinder).turns,
+        closeTo(0.0, 0.0001),
+      );
     },
   );
 }
