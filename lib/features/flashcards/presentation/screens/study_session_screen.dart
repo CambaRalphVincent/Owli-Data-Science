@@ -33,13 +33,26 @@ class StudySessionScreen extends StatefulWidget {
 }
 
 class _StudySessionScreenState extends State<StudySessionScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   _SessionSaveState _saveState = _SessionSaveState.idle;
 
   static const double _swipeRateThreshold = 95.0;
+  static const Duration _ambientFloatPeriod = Duration(milliseconds: 2800);
+  static const Color _stillLearningAuraGold = Color(0xFFF59E0B);
 
   late final AnimationController _swipeResetController;
+  late final AnimationController _flipReactionController;
+  late final Animation<double> _flipScale;
+  late final Animation<double> _flipNodY;
+
+  late final AnimationController _ratingReactionController;
+  late final Animation<double> _gotItHopY;
+  late final Animation<double> _gotItScale;
+  late final Animation<double> _stillLearningTiltRad;
+
+  AnimationController? _ambientFloatController;
+  StudyResult? _lastRatingReaction;
   Animation<double>? _swipeResetAnimation;
   double _dragOffsetX = 0.0;
 
@@ -63,10 +76,136 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         });
       }
     });
+
+    _flipReactionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
+    _flipScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.07,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 48,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.07,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 52,
+      ),
+    ]).animate(_flipReactionController);
+    _flipNodY = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -3.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 48,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -3.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 52,
+      ),
+    ]).animate(_flipReactionController);
+
+    _ratingReactionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+    _gotItHopY = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -10.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 45,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -10.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 55,
+      ),
+    ]).animate(_ratingReactionController);
+    _gotItScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.10,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 45,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.10,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 55,
+      ),
+    ]).animate(_ratingReactionController);
+
+    const double nodRad = 6.0 * math.pi / 180.0;
+    _stillLearningTiltRad = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -nodRad,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 30,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -nodRad,
+          end: nodRad,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 40,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: nodRad,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 30,
+      ),
+    ]).animate(_ratingReactionController);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAmbientFloat();
+  }
+
+  void _syncAmbientFloat() {
+    final bool allowAmbient = shouldRunCosmicAmbientMotion(context);
+    if (allowAmbient) {
+      _ambientFloatController ??= AnimationController(
+        vsync: this,
+        duration: _ambientFloatPeriod,
+      );
+      if (!_ambientFloatController!.isAnimating) {
+        _ambientFloatController!.value = cosmicAmbientPhase(
+          _ambientFloatPeriod,
+        );
+        _ambientFloatController!.repeat();
+      }
+    } else {
+      _ambientFloatController?.stop(canceled: false);
+    }
   }
 
   @override
   void dispose() {
+    _ambientFloatController?.dispose();
+    _ratingReactionController.dispose();
+    _flipReactionController.dispose();
     _swipeResetController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -108,6 +247,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       _resetSwipeOffsetImmediate();
       session.toggleAnswer();
     });
+    _flipReactionController.forward(from: 0.0);
   }
 
   void _rateCard(String cardId, StudyResult result) {
@@ -119,8 +259,10 @@ class _StudySessionScreenState extends State<StudySessionScreen>
 
     setState(() {
       _resetSwipeOffsetImmediate();
+      _lastRatingReaction = result;
       session.rateCurrentCard(cardId: cardId, result: result);
     });
+    _ratingReactionController.forward(from: 0.0);
 
     _scrollToTop();
 
@@ -186,6 +328,9 @@ class _StudySessionScreenState extends State<StudySessionScreen>
 
     setState(() {
       _resetSwipeOffsetImmediate();
+      _lastRatingReaction = null;
+      _flipReactionController.value = 0.0;
+      _ratingReactionController.value = 0.0;
       session.restart();
       _saveState = _SessionSaveState.idle;
     });
@@ -273,12 +418,13 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         // Animated glowing gold-to-orchid particle progress pill.
         _GlowingCosmicProgressBar(value: session.progress),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 6),
 
-        // Centered Owli mascot cleanly above the card.
-        const Center(child: OwliMascotBadge(size: 76)),
+        // Expressive Study Coach Owli with orbital rings, ambient float,
+        // card-flip nod, swipe peek tilt/halo, and rating reactions.
+        Center(child: _buildStudyCoachOwli(isAnswerVisible: isAnswerVisible)),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 8),
 
         // Interactive Flashcard (straight 0°, 28.0 radius).
         _buildFlashcardSurface(card: card, isAnswerVisible: isAnswerVisible),
@@ -389,6 +535,104 @@ class _StudySessionScreenState extends State<StudySessionScreen>
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildStudyCoachOwli({required bool isAnswerVisible}) {
+    final double dragRatio = isAnswerVisible
+        ? (_dragOffsetX / _swipeRateThreshold).clamp(-1.0, 1.0)
+        : 0.0;
+    final double peekTiltTurns = dragRatio * (7.0 / 360.0);
+    final Color? dragAuraColor = !isAnswerVisible
+        ? null
+        : (_dragOffsetX > 8.0
+              ? AppColors.positiveMint
+              : (_dragOffsetX < -8.0 ? _stillLearningAuraGold : null));
+
+    final Listenable reactionListenable = Listenable.merge(<Listenable?>[
+      _flipReactionController,
+      _ratingReactionController,
+      _ambientFloatController,
+    ]);
+
+    return SizedBox(
+      width: 112,
+      height: 112,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          AnimatedContainer(
+            key: const ValueKey('study_owli_drag_aura'),
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color:
+                  dragAuraColor?.withValues(alpha: 0.24) ?? Colors.transparent,
+              boxShadow: dragAuraColor == null
+                  ? const <BoxShadow>[]
+                  : <BoxShadow>[
+                      BoxShadow(
+                        color: dragAuraColor.withValues(alpha: 0.46),
+                        blurRadius: 24,
+                        spreadRadius: 4,
+                      ),
+                    ],
+            ),
+          ),
+          AnimatedRotation(
+            key: const ValueKey('study_owli_drag_tilt'),
+            turns: peekTiltTurns,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            child: AnimatedBuilder(
+              animation: reactionListenable,
+              child: const OwliMascotBadge(size: 76, showOrbits: true),
+              builder: (BuildContext context, Widget? mascot) {
+                final double floatY = _ambientFloatController != null &&
+                        _ambientFloatController!.isAnimating
+                    ? math.sin(
+                          _ambientFloatController!.value * math.pi * 2,
+                        ) *
+                        3.5
+                    : 0.0;
+                final bool isGotItReaction =
+                    _lastRatingReaction == StudyResult.gotIt;
+                final bool isStillLearningReaction =
+                    _lastRatingReaction == StudyResult.stillLearning;
+
+                final double ratingY = isGotItReaction ? _gotItHopY.value : 0.0;
+                final double ratingScale = isGotItReaction
+                    ? _gotItScale.value
+                    : 1.0;
+                final double ratingTiltRad = isStillLearningReaction
+                    ? _stillLearningTiltRad.value
+                    : 0.0;
+
+                final double totalOffsetY = floatY + _flipNodY.value + ratingY;
+                final double totalScale = _flipScale.value * ratingScale;
+
+                return Transform.translate(
+                  key: const ValueKey('study_owli_reaction_transform'),
+                  offset: Offset(0, totalOffsetY),
+                  child: Transform.rotate(
+                    key: const ValueKey('study_owli_rating_tilt'),
+                    angle: ratingTiltRad,
+                    child: Transform.scale(
+                      key: const ValueKey('study_owli_reaction_scale'),
+                      scale: totalScale,
+                      child: mascot,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 

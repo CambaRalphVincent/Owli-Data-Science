@@ -29,12 +29,21 @@ class CreateFlashcardScreen extends StatefulWidget {
   State<CreateFlashcardScreen> createState() => _CreateFlashcardScreenState();
 }
 
-class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
+enum _FlashcardFocusedField { none, front, back }
+
+class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
+    with SingleTickerProviderStateMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _frontController;
   late final TextEditingController _backController;
+  late final FocusNode _frontFocusNode;
+  late final FocusNode _backFocusNode;
+  late final AnimationController _hopController;
+  late final Animation<double> _hopOffsetY;
+  late final Animation<double> _hopScale;
 
+  _FlashcardFocusedField _focusedField = _FlashcardFocusedField.none;
   bool _isSaving = false;
   bool _saveFailed = false;
   int _savedCount = 0;
@@ -42,6 +51,9 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
 
   static const double _badgeSize = 78;
   static const double _badgeOverlap = _badgeSize / 2;
+  static const double _auraSize = 96;
+  static const Color _frontFocusAuraColor = Color(0xFF7C2AE8);
+  static const Color _backFocusAuraColor = Color(0xFFF59E0B);
 
   bool get _isEditing => widget.initialCard != null;
 
@@ -56,10 +68,70 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
     _backController = TextEditingController(
       text: widget.initialCard?.back ?? '',
     );
+
+    _frontFocusNode = FocusNode()..addListener(_handleFocusChange);
+    _backFocusNode = FocusNode()..addListener(_handleFocusChange);
+
+    _hopController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _hopOffsetY = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -12.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 45,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -12.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 55,
+      ),
+    ]).animate(_hopController);
+    _hopScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.10,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 45,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.10,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 55,
+      ),
+    ]).animate(_hopController);
+  }
+
+  void _handleFocusChange() {
+    final _FlashcardFocusedField next = _frontFocusNode.hasFocus
+        ? _FlashcardFocusedField.front
+        : (_backFocusNode.hasFocus
+              ? _FlashcardFocusedField.back
+              : _FlashcardFocusedField.none);
+    if (next != _focusedField && mounted) {
+      setState(() {
+        _focusedField = next;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _frontFocusNode
+      ..removeListener(_handleFocusChange)
+      ..dispose();
+    _backFocusNode
+      ..removeListener(_handleFocusChange)
+      ..dispose();
+    _hopController.dispose();
     _frontController.dispose();
     _backController.dispose();
     super.dispose();
@@ -110,6 +182,7 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
           _frontController.clear();
           _backController.clear();
         });
+        _hopController.forward(from: 0.0);
         return;
       }
 
@@ -160,6 +233,67 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
     );
   }
 
+  Widget _buildReactiveMascotStage() {
+    final Color? auraColor = switch (_focusedField) {
+      _FlashcardFocusedField.front => _frontFocusAuraColor,
+      _FlashcardFocusedField.back => _backFocusAuraColor,
+      _FlashcardFocusedField.none => null,
+    };
+    final double tiltTurns = switch (_focusedField) {
+      _FlashcardFocusedField.front => -4.0 / 360.0,
+      _FlashcardFocusedField.back => 4.0 / 360.0,
+      _FlashcardFocusedField.none => 0.0,
+    };
+
+    return SizedBox(
+      width: _auraSize,
+      height: _auraSize,
+      child: AnimatedBuilder(
+        animation: _hopController,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            AnimatedContainer(
+              key: const ValueKey('flashcard_owli_aura'),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: _auraSize,
+              height: _auraSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: auraColor?.withValues(alpha: 0.24) ?? Colors.transparent,
+                boxShadow: auraColor == null
+                    ? const <BoxShadow>[]
+                    : <BoxShadow>[
+                        BoxShadow(
+                          color: auraColor.withValues(alpha: 0.48),
+                          blurRadius: 24,
+                          spreadRadius: 4,
+                        ),
+                      ],
+              ),
+            ),
+            AnimatedRotation(
+              key: const ValueKey('flashcard_owli_focus_tilt'),
+              turns: tiltTurns,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: const OwliMascotBadge.modal(),
+            ),
+          ],
+        ),
+        builder: (BuildContext context, Widget? child) {
+          return Transform.translate(
+            key: const ValueKey('flashcard_owli_hop_transform'),
+            offset: Offset(0, _hopOffsetY.value),
+            child: Transform.scale(scale: _hopScale.value, child: child),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope<FlashcardDraft>(
@@ -170,9 +304,11 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
           body: SafeArea(
             child: Center(
               child: SingleChildScrollView(
+                clipBehavior: Clip.none,
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 child: Stack(
                   alignment: Alignment.topCenter,
+                  clipBehavior: Clip.none,
                   children: <Widget>[
                     Padding(
                       padding: const EdgeInsets.only(top: _badgeOverlap),
@@ -298,6 +434,7 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
                                         required int? maxLength,
                                       }) => null,
                                   controller: _frontController,
+                                  focusNode: _frontFocusNode,
                                   enabled: !_isSaving,
                                   textCapitalization:
                                       TextCapitalization.sentences,
@@ -368,6 +505,7 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
                                         required int? maxLength,
                                       }) => null,
                                   controller: _backController,
+                                  focusNode: _backFocusNode,
                                   enabled: !_isSaving,
                                   textCapitalization:
                                       TextCapitalization.sentences,
@@ -538,7 +676,10 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen> {
                       ),
                       ),
                     ),
-                    const OwliMascotBadge.modal(),
+                    Positioned(
+                      top: -(_auraSize - _badgeSize) / 2,
+                      child: _buildReactiveMascotStage(),
+                    ),
                   ],
                 ),
               ),
