@@ -162,39 +162,10 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
   }
 
   Future<bool> _confirm(String title, String message) async {
-    final bool? result = await showDialog<bool>(
-      context: context,
-      barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
-      builder: (BuildContext dialogContext) => AlertDialog(
-        backgroundColor: AppColors.cardSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: AppColors.deepPlum,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        content: Text(
-          message,
-          style: const TextStyle(color: AppColors.mutedPlum),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.destructiveRed,
-              foregroundColor: Colors.white,
-              shape: const StadiumBorder(),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final bool? result = await showCosmicConfirmDialog(
+      context,
+      title: title,
+      message: message,
     );
 
     return result == true;
@@ -334,40 +305,19 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
     }
 
     final int batchCount = (cards.length / _sessionLimit).ceil();
+    final List<String> batchLabels = List<String>.generate(
+      batchCount,
+      (int i) =>
+          'Batch ${i + 1}: Cards '
+          '${i * _sessionLimit + 1}–'
+          '${cards.skip(i * _sessionLimit).take(_sessionLimit).length + i * _sessionLimit}',
+    );
 
-    final int? selected = await showDialog<int>(
-      context: context,
-      barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
-      builder: (BuildContext dialogContext) => SimpleDialog(
-        backgroundColor: AppColors.cardSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'Choose a study batch',
-          style: TextStyle(
-            color: AppColors.deepPlum,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        children: <Widget>[
-          for (int i = 0; i < batchCount; i++)
-            SimpleDialogOption(
-              key: ValueKey('study_batch_$i'),
-              onPressed: () => Navigator.pop(dialogContext, i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  'Batch ${i + 1}: Cards '
-                  '${i * _sessionLimit + 1}–'
-                  '${cards.skip(i * _sessionLimit).take(_sessionLimit).length + i * _sessionLimit}',
-                  style: const TextStyle(
-                    color: AppColors.deepPlum,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+    final int? selected = await showCosmicBatchDialog(
+      context,
+      title: 'Choose a study batch',
+      subtitle: 'Up to $_sessionLimit cards per session.',
+      batchLabels: batchLabels,
     );
 
     if (selected == null) return null;
@@ -478,8 +428,13 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                         tooltip: 'Deck options',
                         enabled: !_busy,
                         color: AppColors.cardSurface,
+                        elevation: 8,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(20),
+                          side: const BorderSide(
+                            color: AppColors.lavenderBorder,
+                            width: 1.4,
+                          ),
                         ),
                         onSelected: (String value) {
                           if (value == 'refresh') {
@@ -494,19 +449,64 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                           PopupMenuItem<String>(
                             value: 'refresh',
                             enabled: !_loading && !_busy,
-                            child: const Text('Refresh deck'),
+                            child: const Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                  color: AppColors.primaryPurple,
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  'Refresh deck',
+                                  style: TextStyle(
+                                    color: AppColors.deepPlum,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           PopupMenuItem<String>(
                             value: 'edit',
                             enabled: !_mutationsDisabled,
-                            child: const Text('Edit deck'),
+                            child: const Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.edit_outlined,
+                                  size: 18,
+                                  color: AppColors.primaryPurple,
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  'Edit deck',
+                                  style: TextStyle(
+                                    color: AppColors.deepPlum,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           PopupMenuItem<String>(
                             value: 'delete',
                             enabled: !_disabled,
-                            child: const Text(
-                              'Delete deck',
-                              style: TextStyle(color: AppColors.destructiveRed),
+                            child: const Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: AppColors.destructiveRed,
+                                ),
+                                SizedBox(width: 10),
+                                Text(
+                                  'Delete deck',
+                                  style: TextStyle(
+                                    color: AppColors.destructiveRed,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -1096,8 +1096,13 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                 color: AppColors.primaryPurple,
               ),
               color: AppColors.cardSurface,
+              elevation: 8,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(
+                  color: AppColors.lavenderBorder,
+                  width: 1.4,
+                ),
               ),
               onSelected: (String value) {
                 if (value == 'edit') {
@@ -1107,12 +1112,44 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                 }
               },
               itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+                PopupMenuItem<String>(
+                  value: 'edit',
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: AppColors.primaryPurple,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Edit',
+                        style: TextStyle(
+                          color: AppColors.deepPlum,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 PopupMenuItem<String>(
                   value: 'delete',
-                  child: Text(
-                    'Delete',
-                    style: TextStyle(color: AppColors.destructiveRed),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: AppColors.destructiveRed,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Delete',
+                        style: TextStyle(
+                          color: AppColors.destructiveRed,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

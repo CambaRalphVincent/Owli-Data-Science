@@ -187,6 +187,22 @@ class AppTheme {
         foregroundColor: Colors.white,
         shape: CircleBorder(),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.cardSurface,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(
+            color: AppColors.lavenderBorder,
+            width: 1.4,
+          ),
+        ),
+        textStyle: const TextStyle(
+          color: AppColors.deepPlum,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.cardSurface,

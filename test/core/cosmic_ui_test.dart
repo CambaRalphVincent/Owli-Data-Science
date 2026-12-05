@@ -805,4 +805,115 @@ void main() {
       },
     );
   });
+
+  group('Cosmic Purple Dialogs & Popup Menus', () {
+    test('AppTheme configures Cosmic PopupMenuThemeData', () {
+      for (final ThemeData theme in <ThemeData>[AppTheme.light, AppTheme.dark]) {
+        final PopupMenuThemeData menuTheme = theme.popupMenuTheme;
+        expect(menuTheme.color, AppColors.cardSurface);
+        expect(menuTheme.elevation, 8);
+
+        final RoundedRectangleBorder shape =
+            menuTheme.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, BorderRadius.circular(20));
+        expect(shape.side.color, AppColors.lavenderBorder);
+        expect(shape.side.width, 1.4);
+      }
+    });
+
+    testWidgets(
+      'showCosmicConfirmDialog returns true on confirm and false on cancel',
+      (WidgetTester tester) async {
+        bool? lastResult;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Builder(
+                builder: (BuildContext context) {
+                  return ElevatedButton(
+                    onPressed: () async {
+                      lastResult = await showCosmicConfirmDialog(
+                        context,
+                        title: 'Delete note?',
+                        message: 'This note will be permanently removed.',
+                      );
+                    },
+                    child: const Text('Open Confirm'),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Confirm'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CosmicModalEntrance), findsOneWidget);
+        expect(find.text('Delete note?'), findsOneWidget);
+        expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(lastResult, isFalse);
+
+        await tester.tap(find.text('Open Confirm'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+        await tester.pumpAndSettle();
+        expect(lastResult, isTrue);
+      },
+    );
+
+    testWidgets(
+      'showCosmicBatchDialog selects batch index via study_batch_* keys and supports Cancel',
+      (WidgetTester tester) async {
+        int? selectedBatch;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Builder(
+                builder: (BuildContext context) {
+                  return ElevatedButton(
+                    onPressed: () async {
+                      selectedBatch = await showCosmicBatchDialog(
+                        context,
+                        title: 'Choose a study batch',
+                        batchLabels: const <String>[
+                          'Batch 1: Cards 1–10',
+                          'Batch 2: Cards 11–14',
+                        ],
+                      );
+                    },
+                    child: const Text('Open Batch'),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Batch'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Choose a study batch'), findsOneWidget);
+        expect(find.byKey(const ValueKey('study_batch_0')), findsOneWidget);
+        expect(find.byKey(const ValueKey('study_batch_1')), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('study_batch_1')));
+        await tester.pumpAndSettle();
+        expect(selectedBatch, 1);
+
+        await tester.tap(find.text('Open Batch'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(selectedBatch, isNull);
+      },
+    );
+  });
 }

@@ -209,43 +209,10 @@ class NotesScreenState extends State<NotesScreen> {
   }
 
   Future<void> _deleteNoteFromMenu(NoteItem note) async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: const Text(
-            'Delete note?',
-            style: TextStyle(
-              color: AppColors.deepPlum,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: Text(
-            'Delete "${note.title}"?',
-            style: const TextStyle(color: AppColors.mutedPlum),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.destructiveRed,
-                foregroundColor: Colors.white,
-                shape: const StadiumBorder(),
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
+    final bool? confirmed = await showCosmicConfirmDialog(
+      context,
+      title: 'Delete note?',
+      message: 'Delete "${note.title}"?',
     );
 
     if (!mounted || confirmed != true) return;
@@ -578,8 +545,13 @@ class NotesScreenState extends State<NotesScreen> {
                     color: AppColors.primaryPurple,
                   ),
                   color: AppColors.cardSurface,
+                  elevation: 8,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(20),
+                    side: const BorderSide(
+                      color: AppColors.lavenderBorder,
+                      width: 1.4,
+                    ),
                   ),
                   onSelected: (String value) {
                     if (value == 'edit') {
@@ -589,12 +561,44 @@ class NotesScreenState extends State<NotesScreen> {
                     }
                   },
                   itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem<String>(
+                      value: 'edit',
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 18,
+                            color: AppColors.primaryPurple,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Edit',
+                            style: TextStyle(
+                              color: AppColors.deepPlum,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     PopupMenuItem<String>(
                       value: 'delete',
-                      child: Text(
-                        'Delete',
-                        style: TextStyle(color: AppColors.destructiveRed),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: AppColors.destructiveRed,
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Delete',
+                            style: TextStyle(
+                              color: AppColors.destructiveRed,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
