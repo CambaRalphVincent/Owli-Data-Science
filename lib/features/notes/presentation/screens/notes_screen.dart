@@ -100,6 +100,10 @@ class NotesScreenState extends State<NotesScreen> {
     return AppColors.subjectTags[idx % AppColors.subjectTags.length];
   }
 
+  /// Returns an unmodifiable snapshot of the user's currently saved notes
+  /// for consumers like Quick Actions & Owli AI.
+  List<NoteItem> get currentNotes => List<NoteItem>.unmodifiable(_notes);
+
   /// Opens the New Subject dialog from external triggers (e.g. Quick Actions).
   Future<void> openNewSubjectDialog() => _openNewSubjectDialog();
 

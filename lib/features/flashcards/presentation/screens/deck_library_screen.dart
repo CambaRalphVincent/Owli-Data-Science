@@ -141,6 +141,15 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
   // CREATE DECK
   // ==================================================
 
+  /// Active repository backing this deck library.
+  StudyRepository get repository => _repository;
+
+  /// Active subject identifier used when creating decks from this library.
+  String get subjectId => _subjectId;
+
+  /// Reloads decks and card counts from [_repository].
+  Future<void> reloadDecks() => _loadDecks();
+
   /// Opens the Create Deck flow from external triggers (e.g. Quick Actions).
   Future<void> openCreateDeck() => _createDeck();
 
