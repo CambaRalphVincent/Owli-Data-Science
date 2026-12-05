@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:owli/core/navigation/app_shell.dart';
 import 'package:owli/core/navigation/quick_actions_sheet.dart';
 import 'package:owli/core/theme/app_theme.dart';
+import 'package:owli/core/widgets/owli_mascot_badge.dart';
 import 'package:owli/features/flashcards/data/repositories/mock_study_repository.dart';
 import 'package:owli/features/flashcards/data/services/mock_flashcard_generator_service.dart';
 import 'package:owli/features/flashcards/domain/models/deck.dart';
@@ -389,6 +390,130 @@ void main() {
         expect(generatedResult, isNotNull);
         expect(generatedResult!.sourceNote.id, 'note-bio');
         expect(generatedResult!.drafts, hasLength(3));
+      },
+    );
+
+    testWidgets(
+      'ReviewGeneratedCardsScreen renders animated AI mascot stage and reacts to adding/deleting cards',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(430, 1200));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final MockStudyRepository repository = MockStudyRepository(
+          userId: 'ai_mascot_user',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: ReviewGeneratedCardsScreen(
+              sourceNoteTitle: 'Automata Notes',
+              subjectId: 'automata',
+              repository: repository,
+              initialDrafts: const <GeneratedFlashcardDraft>[
+                GeneratedFlashcardDraft(
+                  front: 'What is a DFA?',
+                  back: 'A deterministic finite automaton.',
+                ),
+                GeneratedFlashcardDraft(
+                  front: 'What is an NFA?',
+                  back: 'A nondeterministic finite automaton.',
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // Entrance celebration animates mid-flight (520ms) then settles cleanly.
+        await tester.pump(const Duration(milliseconds: 110));
+
+        expect(
+          find.byKey(const ValueKey('review_ai_mascot_stage')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('review_ai_mascot_aura')),
+          findsOneWidget,
+        );
+        expect(find.byType(OwliMascotBadge), findsOneWidget);
+
+        final Finder translateFinder = find.byKey(
+          const ValueKey('review_ai_mascot_translate'),
+        );
+        final Finder rotateFinder = find.byKey(
+          const ValueKey('review_ai_mascot_rotate'),
+        );
+        final Finder scaleFinder = find.byKey(
+          const ValueKey('review_ai_mascot_scale'),
+        );
+
+        // Proud nod active during entrance celebration.
+        expect(
+          tester.widget<Transform>(rotateFinder).transform.entry(0, 1).abs(),
+          greaterThan(0.01),
+        );
+
+        await tester.pumpAndSettle();
+
+        // Settled back to neutral after entrance.
+        expect(
+          tester.widget<Transform>(translateFinder).transform.getTranslation().y,
+          closeTo(0.0, 0.01),
+        );
+        expect(
+          tester.widget<Transform>(rotateFinder).transform.entry(0, 1),
+          closeTo(0.0, 0.001),
+        );
+        expect(
+          tester.widget<Transform>(scaleFinder).transform.getMaxScaleOnAxis(),
+          closeTo(1.0, 0.01),
+        );
+
+        // 1. Tapping "+ Add Card" triggers excited upward bounce + scale pulse.
+        final Finder addCardButton = find.byKey(
+          const ValueKey('review_add_card_button'),
+        );
+        await tester.ensureVisible(addCardButton);
+        await tester.tap(addCardButton);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+
+        expect(
+          tester.widget<Transform>(translateFinder).transform.getTranslation().y,
+          lessThan(-2.0),
+        );
+        expect(
+          tester.widget<Transform>(scaleFinder).transform.getMaxScaleOnAxis(),
+          greaterThan(1.02),
+        );
+
+        await tester.pumpAndSettle();
+        expect(find.text('3 cards ready'), findsOneWidget);
+        expect(
+          tester.widget<Transform>(translateFinder).transform.getTranslation().y,
+          closeTo(0.0, 0.01),
+        );
+
+        // 2. Deleting a card triggers quick curious head-tilt (-6°).
+        final Finder deleteFirstCard = find.byKey(
+          const ValueKey('delete_generated_card_0'),
+        );
+        await tester.ensureVisible(deleteFirstCard);
+        await tester.tap(deleteFirstCard);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 85));
+
+        expect(
+          tester.widget<Transform>(rotateFinder).transform.entry(0, 1).abs(),
+          greaterThan(0.01),
+        );
+
+        await tester.pumpAndSettle();
+        expect(find.text('2 cards ready'), findsOneWidget);
+        expect(
+          tester.widget<Transform>(rotateFinder).transform.entry(0, 1),
+          closeTo(0.0, 0.001),
+        );
       },
     );
   });

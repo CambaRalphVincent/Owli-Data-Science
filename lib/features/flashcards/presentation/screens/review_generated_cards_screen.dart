@@ -1,4 +1,6 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -6,6 +8,8 @@ import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../domain/models/deck.dart';
 import '../../domain/repositories/study_repository.dart';
 import '../../domain/services/flashcard_generator_service.dart';
+
+enum _ReviewMascotReaction { none, cardAdded, cardRemoved }
 
 class _EditableCardEntry {
   _EditableCardEntry({
@@ -58,11 +62,14 @@ class _ReviewGeneratedCardsScreenState
   late final List<_EditableCardEntry> _entries;
 
   int _nextEntryId = 0;
+  int _mascotReactionToken = 0;
+  _ReviewMascotReaction _mascotReaction = _ReviewMascotReaction.none;
   bool _isSaving = false;
   String? _errorMessage;
 
   static const double _badgeSize = 78;
   static const double _badgeOverlap = _badgeSize / 2;
+  static const double _mascotStageSize = 116;
 
   @override
   void initState() {
@@ -97,6 +104,8 @@ class _ReviewGeneratedCardsScreenState
     setState(() {
       _errorMessage = null;
       _entries.add(_EditableCardEntry(id: _nextEntryId++));
+      _mascotReaction = _ReviewMascotReaction.cardAdded;
+      _mascotReactionToken++;
     });
   }
 
@@ -106,6 +115,8 @@ class _ReviewGeneratedCardsScreenState
       _errorMessage = null;
       final _EditableCardEntry removed = _entries.removeAt(index);
       removed.dispose();
+      _mascotReaction = _ReviewMascotReaction.cardRemoved;
+      _mascotReactionToken++;
     });
   }
 
@@ -311,7 +322,8 @@ class _ReviewGeneratedCardsScreenState
                   child: Form(
                     key: _formKey,
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      clipBehavior: Clip.none,
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -456,7 +468,15 @@ class _ReviewGeneratedCardsScreenState
                                 ),
                               ),
                             ),
-                            const OwliMascotBadge.modal(),
+                            Positioned(
+                              top: -(_mascotStageSize - _badgeSize) / 2,
+                              child: _ReviewAiMascotStage(
+                                key: const ValueKey('review_ai_mascot_stage'),
+                                stageSize: _mascotStageSize,
+                                reaction: _mascotReaction,
+                                reactionToken: _mascotReactionToken,
+                              ),
+                            ),
                           ],
                         ),
 
@@ -825,5 +845,357 @@ class _ReviewGeneratedCardsScreenState
         ),
       ),
     );
+  }
+}
+
+/// Dedicated Cosmic AI mascot stage for [ReviewGeneratedCardsScreen].
+///
+/// Combines:
+/// - A finite `520ms` `Curves.easeOutBack` entrance scale pop-in
+///   (`0.72 -> 1.10 -> 1.0`) with a proud double nod (`-7° -> +6° -> 0°`).
+/// - Continuous test-safe vertical float (`±3.0px`, `2.6s` sine wave) and
+///   pulsing `#7C2AE8` / `#F59E0B` radial aura with 3 orbiting 4-point
+///   gold/aqua sparkles gated by [shouldRunCosmicAmbientMotion].
+/// - Finite `260ms` `Curves.easeOutBack` card-count reactions: an excited
+///   upward bounce (`-9px` + `1.09x` scale) when adding a card, or a quick
+///   curious head-tilt (`-6°`) when deleting a card.
+class _ReviewAiMascotStage extends StatefulWidget {
+  const _ReviewAiMascotStage({
+    super.key,
+    required this.stageSize,
+    required this.reaction,
+    required this.reactionToken,
+  });
+
+  final double stageSize;
+  final _ReviewMascotReaction reaction;
+  final int reactionToken;
+
+  @override
+  State<_ReviewAiMascotStage> createState() => _ReviewAiMascotStageState();
+}
+
+class _ReviewAiMascotStageState extends State<_ReviewAiMascotStage>
+    with TickerProviderStateMixin {
+  static const Duration _floatPeriod = Duration(milliseconds: 2600);
+  static const Duration _auraPeriod = Duration(milliseconds: 5200);
+
+  late final AnimationController _entranceController;
+  late final Animation<double> _entranceScale;
+  late final Animation<double> _entranceNodRad;
+
+  late final AnimationController _reactionController;
+  late final Animation<double> _addBounceY;
+  late final Animation<double> _addScale;
+  late final Animation<double> _removeTiltRad;
+
+  AnimationController? _floatController;
+  AnimationController? _auraController;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _entranceScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.72,
+          end: 1.10,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 56,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.10,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 44,
+      ),
+    ]).animate(_entranceController);
+
+    const double degToRad = math.pi / 180.0;
+    _entranceNodRad = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -7.0 * degToRad,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 28,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -7.0 * degToRad,
+          end: 6.0 * degToRad,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 38,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 6.0 * degToRad,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 34,
+      ),
+    ]).animate(_entranceController);
+
+    _reactionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _addBounceY = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -9.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 46,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -9.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 54,
+      ),
+    ]).animate(_reactionController);
+    _addScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.09,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 46,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.09,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 54,
+      ),
+    ]).animate(_reactionController);
+    _removeTiltRad = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -6.0 * degToRad,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 44,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: -6.0 * degToRad,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 56,
+      ),
+    ]).animate(_reactionController);
+
+    _entranceController.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAmbientMotion();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReviewAiMascotStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reactionToken != widget.reactionToken &&
+        widget.reaction != _ReviewMascotReaction.none) {
+      _reactionController.forward(from: 0.0);
+    }
+  }
+
+  void _syncAmbientMotion() {
+    final bool allowAmbient = shouldRunCosmicAmbientMotion(context);
+    if (allowAmbient) {
+      _floatController ??= AnimationController(
+        vsync: this,
+        duration: _floatPeriod,
+      );
+      if (!_floatController!.isAnimating) {
+        _floatController!.value = cosmicAmbientPhase(_floatPeriod);
+        _floatController!.repeat();
+      }
+
+      _auraController ??= AnimationController(
+        vsync: this,
+        duration: _auraPeriod,
+      );
+      if (!_auraController!.isAnimating) {
+        _auraController!.value = cosmicAmbientPhase(_auraPeriod);
+        _auraController!.repeat();
+      }
+    } else {
+      _floatController?.stop(canceled: false);
+      _auraController?.stop(canceled: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _floatController?.dispose();
+    _auraController?.dispose();
+    _reactionController.dispose();
+    _entranceController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Listenable motionListenable = Listenable.merge(<Listenable?>[
+      _entranceController,
+      _reactionController,
+      _floatController,
+    ]);
+
+    return SizedBox(
+      width: widget.stageSize,
+      height: widget.stageSize,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  key: const ValueKey('review_ai_mascot_aura'),
+                  painter: _ReviewAiAuraPainter(phase: _auraController),
+                ),
+              ),
+            ),
+          ),
+          AnimatedBuilder(
+            animation: motionListenable,
+            child: const OwliMascotBadge.modal(),
+            builder: (BuildContext context, Widget? mascot) {
+              final double floatY =
+                  _floatController != null && _floatController!.isAnimating
+                  ? math.sin(_floatController!.value * math.pi * 2) * 3.0
+                  : 0.0;
+
+              final bool isAddReaction =
+                  widget.reaction == _ReviewMascotReaction.cardAdded;
+              final bool isRemoveReaction =
+                  widget.reaction == _ReviewMascotReaction.cardRemoved;
+
+              final double reactionY = isAddReaction ? _addBounceY.value : 0.0;
+              final double reactionScale = isAddReaction
+                  ? _addScale.value
+                  : 1.0;
+              final double reactionAngle = isRemoveReaction
+                  ? _removeTiltRad.value
+                  : 0.0;
+
+              final double totalOffsetY = floatY + reactionY;
+              final double totalScale = _entranceScale.value * reactionScale;
+              final double totalAngle = _entranceNodRad.value + reactionAngle;
+
+              return Transform.translate(
+                key: const ValueKey('review_ai_mascot_translate'),
+                offset: Offset(0, totalOffsetY),
+                child: Transform.rotate(
+                  key: const ValueKey('review_ai_mascot_rotate'),
+                  angle: totalAngle,
+                  child: Transform.scale(
+                    key: const ValueKey('review_ai_mascot_scale'),
+                    scale: totalScale,
+                    child: mascot,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReviewAiAuraPainter extends CustomPainter {
+  const _ReviewAiAuraPainter({this.phase}) : super(repaint: phase);
+
+  final Animation<double>? phase;
+
+  static const Color _purpleGlow = Color(0xFF7C2AE8);
+  static const Color _goldSparkle = Color(0xFFF59E0B);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double t = phase?.value ?? 0.0;
+    final double fullTurn = t * math.pi * 2;
+    final double pulse = 0.5 + (0.5 * math.sin(fullTurn * 2));
+
+    // Soft pulsing #7C2AE8 / #F59E0B radial aura behind Owli.
+    final double glowRadius = size.shortestSide * (0.44 + (0.04 * pulse));
+    final Paint glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          _purpleGlow.withValues(alpha: 0.34 + (0.10 * pulse)),
+          _goldSparkle.withValues(alpha: 0.22 + (0.08 * pulse)),
+          _purpleGlow.withValues(alpha: 0.0),
+        ],
+        stops: const <double>[0.35, 0.72, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: glowRadius));
+    canvas.drawCircle(center, glowRadius, glowPaint);
+
+    // 3 orbiting 4-point gold/aqua AI sparkles around the badge.
+    final double orbitR = size.shortestSide * 0.44;
+    const List<({double baseAngle, Color color, double sizeScale})> sparkles =
+        <({double baseAngle, Color color, double sizeScale})>[
+          (baseAngle: -0.78, color: _goldSparkle, sizeScale: 1.0),
+          (baseAngle: 1.32, color: AppColors.cosmicAqua, sizeScale: 0.88),
+          (baseAngle: 3.42, color: _goldSparkle, sizeScale: 0.94),
+        ];
+
+    for (int i = 0; i < sparkles.length; i++) {
+      final item = sparkles[i];
+      final double angle = item.baseAngle + fullTurn;
+      final Offset pos = Offset(
+        center.dx + (orbitR * math.cos(angle)),
+        center.dy + (orbitR * math.sin(angle)),
+      );
+      final double twinkle =
+          0.78 + (0.28 * (0.5 + (0.5 * math.sin((fullTurn * 2) + (i * 2.1)))));
+      final double arm = 5.4 * item.sizeScale * twinkle;
+
+      // Soft sparkle halo.
+      canvas.drawCircle(
+        pos,
+        arm * 0.95,
+        Paint()..color = item.color.withValues(alpha: 0.26),
+      );
+
+      // Crisp 4-point star.
+      final Path star = Path()
+        ..moveTo(pos.dx, pos.dy - arm)
+        ..quadraticBezierTo(pos.dx, pos.dy, pos.dx + arm, pos.dy)
+        ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy + arm)
+        ..quadraticBezierTo(pos.dx, pos.dy, pos.dx - arm, pos.dy)
+        ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy - arm)
+        ..close();
+      canvas.drawPath(star, Paint()..color = item.color);
+
+      // Tiny bright white core.
+      canvas.drawCircle(
+        pos,
+        1.3,
+        Paint()..color = Colors.white.withValues(alpha: 0.92),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReviewAiAuraPainter oldDelegate) {
+    return oldDelegate.phase != phase;
   }
 }
