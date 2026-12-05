@@ -187,8 +187,23 @@ class AppTheme {
         foregroundColor: Colors.white,
         shape: CircleBorder(),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.cardSurface,
+        contentTextStyle: const TextStyle(
+          color: AppColors.deepPlum,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(
+            color: AppColors.lavenderBorder,
+            width: 1.4,
+          ),
+        ),
+        elevation: 8,
+        insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       ),
     );
   }

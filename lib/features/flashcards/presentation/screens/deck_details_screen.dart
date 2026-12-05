@@ -124,12 +124,10 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
   // ACTION MANAGEMENT
   // ==================================================
 
-  void _notify(String message) {
+  void _notify(String message, {bool isError = false}) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showCosmicSnackBar(context, message, isError: isError);
   }
 
   Future<void> _runAction(Future<void> Function() action) async {
@@ -149,6 +147,7 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
       _notify(
         'Unable to confirm the operation. '
         'Please check your connection.',
+        isError: true,
       );
 
       // Reconcile the UI with the database.

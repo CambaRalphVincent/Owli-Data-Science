@@ -719,4 +719,90 @@ void main() {
       },
     );
   });
+
+  group('Cosmic Purple SnackBar', () {
+    test('AppTheme configures floating Cosmic SnackBarThemeData', () {
+      for (final ThemeData theme in <ThemeData>[AppTheme.light, AppTheme.dark]) {
+        final SnackBarThemeData snackBar = theme.snackBarTheme;
+        expect(snackBar.behavior, SnackBarBehavior.floating);
+        expect(snackBar.backgroundColor, AppColors.cardSurface);
+        expect(snackBar.elevation, 8);
+        expect(
+          snackBar.insetPadding,
+          const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        );
+        expect(snackBar.contentTextStyle?.color, AppColors.deepPlum);
+        expect(snackBar.contentTextStyle?.fontSize, 14);
+        expect(snackBar.contentTextStyle?.fontWeight, FontWeight.w700);
+
+        final RoundedRectangleBorder shape =
+            snackBar.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, BorderRadius.circular(20));
+        expect(shape.side.color, AppColors.lavenderBorder);
+        expect(shape.side.width, 1.4);
+      }
+    });
+
+    testWidgets(
+      'showCosmicSnackBar renders success and error badges and clears active banners',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Builder(
+                builder: (BuildContext context) {
+                  return Column(
+                    children: <Widget>[
+                      ElevatedButton(
+                        onPressed: () => showCosmicSnackBar(
+                          context,
+                          'Flashcard added successfully!',
+                        ),
+                        child: const Text('Success'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => showCosmicSnackBar(
+                          context,
+                          'Connection failed.',
+                          isError: true,
+                        ),
+                        child: const Text('Error'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Success'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Flashcard added successfully!'), findsOneWidget);
+        final Icon successIcon = tester.widget<Icon>(
+          find.byIcon(Icons.check_rounded),
+        );
+        expect(successIcon.color, AppColors.positiveMint);
+
+        final SnackBar successBar = tester.widget<SnackBar>(
+          find.byType(SnackBar),
+        );
+        expect(successBar.behavior, SnackBarBehavior.floating);
+        expect(successBar.backgroundColor, AppColors.cardSurface);
+
+        // Trigger error snackbar while success is still shown; previous banner clears.
+        await tester.tap(find.text('Error'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Flashcard added successfully!'), findsNothing);
+        expect(find.text('Connection failed.'), findsOneWidget);
+        final Icon errorIcon = tester.widget<Icon>(
+          find.byIcon(Icons.error_outline_rounded),
+        );
+        expect(errorIcon.color, AppColors.destructiveRed);
+      },
+    );
+  });
 }

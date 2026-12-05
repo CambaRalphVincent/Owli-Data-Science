@@ -89,10 +89,10 @@ class _SignInScreenState extends State<SignInScreen> {
     final String email = _emailController.text.trim();
     if (email.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter your email above to receive a reset link.'),
-        ),
+      showCosmicSnackBar(
+        context,
+        'Enter your email above to receive a reset link.',
+        isError: true,
       );
       return;
     }
@@ -104,22 +104,23 @@ class _SignInScreenState extends State<SignInScreen> {
         await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Password reset link sent to $email.'),
-        ),
+      showCosmicSnackBar(
+        context,
+        'Password reset link sent to $email.',
       );
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_authError(error))),
+      showCosmicSnackBar(
+        context,
+        _authError(error),
+        isError: true,
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to send password reset email right now.'),
-        ),
+      showCosmicSnackBar(
+        context,
+        'Unable to send password reset email right now.',
+        isError: true,
       );
     }
   }

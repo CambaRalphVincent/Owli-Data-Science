@@ -178,9 +178,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
         _searchQuery = '';
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Deck created successfully!')),
-      );
+      showCosmicSnackBar(context, 'Deck created successfully!');
 
       // Reload only after confirmed creation.
       await _loadDecks();
