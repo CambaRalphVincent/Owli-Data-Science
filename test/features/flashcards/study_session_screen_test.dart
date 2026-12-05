@@ -67,11 +67,13 @@ void main() {
     testWidgets('Initially displays question and hides answer', (tester) async {
       await pumpStudyScreen(tester);
 
+      expect(find.text('FRONT'), findsOneWidget);
+
       expect(find.text('What is a DFA?'), findsOneWidget);
 
       expect(find.text('A deterministic finite automaton.'), findsNothing);
 
-      expect(find.text('Card 1 of 2'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
 
       expect(session.isAnswerVisible, isFalse);
     });
@@ -86,22 +88,32 @@ void main() {
 
       expect(session.isAnswerVisible, isTrue);
 
+      expect(find.text('BACK'), findsOneWidget);
+
       expect(find.text('A deterministic finite automaton.'), findsOneWidget);
 
-      expect(find.text('What is a DFA?'), findsNothing);
+      expect(find.text('Flip back to question'), findsOneWidget);
 
       await tester.tap(flashcard);
       await tester.pumpAndSettle();
 
       expect(session.isAnswerVisible, isFalse);
 
+      expect(find.text('FRONT'), findsOneWidget);
+
       expect(find.text('What is a DFA?'), findsOneWidget);
+
+      expect(find.text('A deterministic finite automaton.'), findsNothing);
     });
 
-    testWidgets('Show Answer and Hide Answer button works', (tester) async {
+    testWidgets('Reveal Answer button flips to back and card flips back', (
+      tester,
+    ) async {
       await pumpStudyScreen(tester);
 
       final button = find.byKey(const ValueKey('toggle_answer_button'));
+
+      expect(find.text('Reveal Answer'), findsOneWidget);
 
       await tester.ensureVisible(button);
       await tester.tap(button);
@@ -109,14 +121,14 @@ void main() {
 
       expect(session.isAnswerVisible, isTrue);
 
-      expect(find.text('Hide Answer'), findsOneWidget);
+      expect(find.text('How did you do?'), findsOneWidget);
 
-      await tester.tap(button);
+      await tester.tap(find.byKey(const ValueKey('study_flashcard')));
       await tester.pumpAndSettle();
 
       expect(session.isAnswerVisible, isFalse);
 
-      expect(find.text('Show Answer'), findsOneWidget);
+      expect(find.text('Reveal Answer'), findsOneWidget);
     });
 
     testWidgets('Revealing an answer does not change progress', (tester) async {
@@ -156,7 +168,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('ANSWER'), findsOneWidget);
+      expect(find.text('BACK'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -165,9 +177,9 @@ void main() {
 
       await tapControl(tester, 'start_study_button');
 
-      expect(find.text('QUESTION'), findsOneWidget);
+      expect(find.text('FRONT'), findsOneWidget);
 
-      expect(find.text('Card 1 of 2'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
     });
 
     testWidgets('Start study is disabled for an empty deck', (tester) async {
@@ -205,17 +217,13 @@ void main() {
     );
 
     // TEST 1
-    testWidgets('Ratings are disabled until the answer is visible', (
+    testWidgets('Ratings are hidden until the answer is visible', (
       tester,
     ) async {
       await pumpStudyScreen(tester);
 
-      expect(tester.widget<FilledButton>(gotItButton).onPressed, isNull);
-
-      expect(
-        tester.widget<OutlinedButton>(stillLearningButton).onPressed,
-        isNull,
-      );
+      expect(gotItButton, findsNothing);
+      expect(stillLearningButton, findsNothing);
 
       await tapControl(tester, 'toggle_answer_button');
 
@@ -226,14 +234,11 @@ void main() {
         isNotNull,
       );
 
-      await tapControl(tester, 'toggle_answer_button');
+      await tester.tap(find.byKey(const ValueKey('study_flashcard')));
+      await tester.pumpAndSettle();
 
-      expect(tester.widget<FilledButton>(gotItButton).onPressed, isNull);
-
-      expect(
-        tester.widget<OutlinedButton>(stillLearningButton).onPressed,
-        isNull,
-      );
+      expect(gotItButton, findsNothing);
+      expect(stillLearningButton, findsNothing);
     });
 
     // TEST 2
@@ -251,9 +256,7 @@ void main() {
 
       expect(find.text('What is an alphabet?'), findsOneWidget);
 
-      expect(find.text('Card 2 of 2'), findsOneWidget);
-
-      expect(find.text('50% completed'), findsOneWidget);
+      expect(find.text('2 of 2'), findsOneWidget);
 
       final indicator = tester.widget<LinearProgressIndicator>(
         find.byType(LinearProgressIndicator),
@@ -323,9 +326,9 @@ void main() {
       expect(session.recallPercentage, 50.0);
       expect(session.progress, 1.0);
 
-      expect(find.text('Session completed!'), findsOneWidget);
-
-      expect(find.text('100% completed'), findsOneWidget);
+      expect(find.text('Session Complete!'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+      expect(find.text('got it'), findsOneWidget);
 
       expect(gotItButton, findsNothing);
       expect(stillLearningButton, findsNothing);
@@ -353,8 +356,7 @@ void main() {
       expect(session.isAnswerVisible, isFalse);
 
       expect(find.text('What is a DFA?'), findsOneWidget);
-
-      expect(find.text('0% completed'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
     });
 
     // TEST 7
@@ -374,11 +376,14 @@ void main() {
       expect(session.reviewedCards, 1);
       expect(session.recallPercentage, 100.0);
 
-      expect(find.text('Session completed!'), findsOneWidget);
+      expect(find.text('Session Complete!'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
     });
 
     // TEST 8
-    testWidgets('Done returns the user to Deck Details', (tester) async {
+    testWidgets('Back to Study Decks returns the user to Deck Details', (
+      tester,
+    ) async {
       await configureViewport(tester);
 
       await tester.pumpWidget(
@@ -569,5 +574,56 @@ void main() {
         StudyResult.gotIt,
       );
     });
+  });
+
+  group('Swipe-to-Rate Flashcards', () {
+    testWidgets(
+      'swiping right on back rates Got It, swiping left rates Still Learning, and short drag springs back',
+      (WidgetTester tester) async {
+        await pumpStudyScreen(tester);
+
+        // Flip card 1 to BACK.
+        await tapControl(tester, 'toggle_answer_button');
+        expect(session.isAnswerVisible, isTrue);
+
+        final Finder cardFinder = find.byKey(const ValueKey('study_flashcard'));
+
+        // Short drag (< 95px) reveals badge mid-drag then springs back without rating.
+        final TestGesture shortDrag = await tester.startGesture(
+          tester.getCenter(cardFinder),
+        );
+        await shortDrag.moveBy(const Offset(24, 0));
+        await tester.pump();
+        await shortDrag.moveBy(const Offset(36, 0));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('swipe_got_it_badge')),
+          findsOneWidget,
+        );
+        await shortDrag.up();
+        await tester.pumpAndSettle();
+
+        expect(session.reviewedCards, 0);
+        expect(session.currentCardNumber, 1);
+
+        // Swipe right past threshold (> 95px) rates card 1 Got It.
+        await tester.drag(cardFinder, const Offset(140, 0));
+        await tester.pumpAndSettle();
+
+        expect(session.gotItCount, 1);
+        expect(session.results['card_001'], StudyResult.gotIt);
+        expect(session.currentCardNumber, 2);
+
+        // Flip card 2 to BACK, then swipe left past threshold (< -95px) -> Still Learning.
+        await tapControl(tester, 'toggle_answer_button');
+        await tester.drag(cardFinder, const Offset(-140, 0));
+        await tester.pumpAndSettle();
+
+        expect(session.stillLearningCount, 1);
+        expect(session.results['card_002'], StudyResult.stillLearning);
+        expect(session.isCompleted, isTrue);
+        expect(find.text('Session Complete!'), findsOneWidget);
+      },
+    );
   });
 }
