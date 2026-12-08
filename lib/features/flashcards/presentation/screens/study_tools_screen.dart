@@ -13,6 +13,7 @@ import '../../domain/models/study_goal.dart';
 import '../../domain/models/study_streak.dart';
 import '../../domain/repositories/study_repository.dart';
 import '../../domain/services/pomodoro_timer_controller.dart';
+import 'study_bubble_screen.dart';
 import 'study_calendar_screen.dart';
 import 'study_groups_screen.dart';
 import 'study_insights_screen.dart';
@@ -656,6 +657,53 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     const SizedBox(height: 16),
                     CosmicEntrance(
                       index: 2,
+                      child: _sectionCard(
+                        title: 'Floating Study Bubble',
+                        icon: Icons.bubble_chart_rounded,
+                        tone: CosmicBadgeTone.aqua,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Float quick flashcards over other apps and enable the Doomscroll Shield.',
+                              style: AppTypography.bodyMuted(),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'study_tools_open_bubble_button',
+                                ),
+                                onPressed: () =>
+                                    Navigator.of(context).push<void>(
+                                      MaterialPageRoute<void>(
+                                        builder: (BuildContext context) =>
+                                            StudyBubbleScreen(
+                                              repository: widget.repository,
+                                            ),
+                                      ),
+                                    ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.cosmicViolet,
+                                  backgroundColor: AppColors.softLavender,
+                                  side: const BorderSide(
+                                    color: AppColors.lavenderBorder,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.bubble_chart_outlined),
+                                label: const Text(
+                                  'Open Study Bubble & Shield',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 3,
                       child: _sectionCard(
                         title: 'Weekly goals & achievements',
                         icon: Icons.emoji_events_rounded,

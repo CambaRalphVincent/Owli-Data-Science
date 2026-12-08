@@ -5,8 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +22,7 @@ import kotlin.math.min
 class MainActivity : FlutterActivity() {
     private val pdfExecutor = Executors.newSingleThreadExecutor()
     private var processTextChannel: MethodChannel? = null
+    private var studyBubbleChannel: MethodChannel? = null
     private var pendingProcessText: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,6 +39,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         processTextChannel?.setMethodCallHandler(null)
         processTextChannel = null
+        StudyBubbleService.ratingListener = null
+        studyBubbleChannel?.setMethodCallHandler(null)
+        studyBubbleChannel = null
         super.onDestroy()
     }
 
@@ -85,6 +92,124 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        }
+
+        studyBubbleChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            STUDY_BUBBLE_CHANNEL,
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "checkPermissions" -> {
+                        result.success(
+                            mapOf(
+                                "overlayGranted" to Settings.canDrawOverlays(this@MainActivity),
+                                "usageAccessGranted" to
+                                    StudyBubbleService.hasUsageAccessPermission(this@MainActivity),
+                            ),
+                        )
+                    }
+                    "requestOverlayPermission" -> {
+                        val overlayIntent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName"),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(overlayIntent)
+                        result.success(true)
+                    }
+                    "requestUsageAccessPermission" -> {
+                        val usageIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(usageIntent)
+                        result.success(true)
+                    }
+                    "startBubble" -> {
+                        if (!Settings.canDrawOverlays(this@MainActivity)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val cardsJson = call.argument<String>("cardsJson")
+                        if (cardsJson != null) {
+                            StudyBubbleService.saveDueCardsJson(this@MainActivity, cardsJson)
+                        }
+                        val enabled = call.argument<Boolean>("shieldEnabled")
+                        val packages = call.argument<List<String>>("watchedPackages")
+                        val threshold = call.argument<Int>("thresholdMinutes")
+                        if (enabled != null && packages != null && threshold != null) {
+                            StudyBubbleService.saveShieldConfig(
+                                this@MainActivity,
+                                enabled = enabled,
+                                watchedPackages = packages,
+                                thresholdMinutes = threshold,
+                            )
+                        }
+                        startStudyBubbleService(StudyBubbleService.ACTION_START)
+                        result.success(true)
+                    }
+                    "stopBubble" -> {
+                        val stopIntent = Intent(this@MainActivity, StudyBubbleService::class.java)
+                        stopService(stopIntent)
+                        result.success(true)
+                    }
+                    "isBubbleRunning" -> {
+                        result.success(StudyBubbleService.isRunning)
+                    }
+                    "syncDueCards" -> {
+                        val cardsJson = call.argument<String>("cardsJson") ?: "[]"
+                        StudyBubbleService.saveDueCardsJson(this@MainActivity, cardsJson)
+                        if (StudyBubbleService.isRunning) {
+                            startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
+                        }
+                        result.success(true)
+                    }
+                    "updateShieldConfig" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val packages = call.argument<List<String>>("watchedPackages") ?: emptyList()
+                        val threshold = call.argument<Int>("thresholdMinutes") ?: 15
+                        StudyBubbleService.saveShieldConfig(
+                            this@MainActivity,
+                            enabled = enabled,
+                            watchedPackages = packages,
+                            thresholdMinutes = threshold,
+                        )
+                        if (StudyBubbleService.isRunning) {
+                            startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
+                        }
+                        result.success(true)
+                    }
+                    "triggerTestNudge" -> {
+                        if (!Settings.canDrawOverlays(this@MainActivity)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        startStudyBubbleService(StudyBubbleService.ACTION_TRIGGER_TEST_NUDGE)
+                        result.success(true)
+                    }
+                    "consumePendingRatings" -> {
+                        result.success(
+                            StudyBubbleService.consumePendingRatingsJson(this@MainActivity),
+                        )
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        StudyBubbleService.ratingListener = { _, _, _ ->
+            runOnUiThread {
+                studyBubbleChannel?.invokeMethod("onRatingsUpdated", null)
+            }
+        }
+    }
+
+    private fun startStudyBubbleService(action: String) {
+        val serviceIntent = Intent(this, StudyBubbleService::class.java).apply {
+            this.action = action
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
         }
     }
 
@@ -183,6 +308,7 @@ class MainActivity : FlutterActivity() {
         private const val MAX_PAGES = 30
         private const val MAX_BITMAP_SIDE = 1800f
         private const val PROCESS_TEXT_CHANNEL = "com.example.owli/process_text"
+        private const val STUDY_BUBBLE_CHANNEL = "com.example.owli/study_bubble"
         private const val MAX_PROCESS_TEXT_LENGTH = 8000
     }
 }

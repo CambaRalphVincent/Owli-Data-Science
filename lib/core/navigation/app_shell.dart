@@ -7,6 +7,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/flashcards/data/repositories/mock_study_repository.dart';
 import '../../features/flashcards/data/services/local_ai_study_service.dart';
 import '../../features/flashcards/data/services/process_text_capture_service.dart';
+import '../../features/flashcards/data/services/study_bubble_service.dart';
 import '../../features/flashcards/domain/models/study_goal.dart';
 import '../../features/flashcards/domain/models/study_insights.dart';
 import '../../features/flashcards/domain/models/study_progress.dart';
@@ -58,7 +59,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late int _index = widget.initialIndex;
   late int _previousIndex = widget.initialIndex;
   int _slideDirection = 1;
@@ -120,8 +121,13 @@ class _AppShellState extends State<AppShell>
         .onTextReceived
         .listen(_handleIncomingProcessText);
     ProcessTextCaptureService.instance.initialize();
+    WidgetsBinding.instance.addObserver(this);
+    StudyBubbleService.instance.initialize(
+      onRatingsUpdated: _flushOverlayRatings,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkInitialProcessText();
+      _flushOverlayRatings();
     });
   }
 
@@ -142,6 +148,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _processTextSubscription?.cancel();
     PomodoroTimerController.instance.removeListener(
       _handleTimerControllerChanged,
@@ -150,6 +157,27 @@ class _AppShellState extends State<AppShell>
     _tabAnimation.dispose();
     _tabController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _flushOverlayRatings();
+    }
+  }
+
+  Future<void> _flushOverlayRatings() async {
+    try {
+      final int flushed = await StudyBubbleService.instance.flushPendingRatings(
+        _resolveStudyRepository(),
+      );
+      if (flushed > 0 && mounted) {
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      }
+    } catch (_) {
+      // Non-fatal; ratings remain flushed best-effort.
+    }
   }
 
   void _handleTimerControllerChanged() {

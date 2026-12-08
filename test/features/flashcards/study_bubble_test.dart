@@ -1,0 +1,264 @@
+﻿import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:owli/core/theme/app_theme.dart';
+import 'package:owli/features/flashcards/data/repositories/mock_study_repository.dart';
+import 'package:owli/features/flashcards/data/services/study_bubble_service.dart';
+import 'package:owli/features/flashcards/domain/models/deck.dart';
+import 'package:owli/features/flashcards/domain/models/flashcard.dart';
+import 'package:owli/features/flashcards/domain/models/study_progress.dart';
+import 'package:owli/features/flashcards/domain/services/pomodoro_timer_controller.dart';
+import 'package:owli/features/flashcards/presentation/screens/study_bubble_screen.dart';
+import 'package:owli/features/flashcards/presentation/screens/study_tools_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    StudyBubbleService.instance.resetForTest();
+  });
+
+  tearDown(() {
+    StudyBubbleService.instance.resetForTest();
+    PomodoroTimerController.instance.resetForTest();
+  });
+
+  group('StudyBubbleScreen & Doomscroll Shield', () {
+    testWidgets(
+      'renders permissions checklist, bubble toggle, synced count, and Doomscroll Shield controls cleanly',
+      (WidgetTester tester) async {
+        final MockStudyRepository repository = MockStudyRepository();
+
+        await tester.binding.setSurfaceSize(const Size(430, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: StudyBubbleScreen(repository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Study Bubble'), findsOneWidget);
+        expect(find.text('Permissions checklist'), findsOneWidget);
+        expect(find.text('Display over other apps'), findsOneWidget);
+        expect(find.text('Usage access'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('bubble_grant_overlay_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('bubble_grant_usage_button')),
+          findsOneWidget,
+        );
+
+        expect(find.text('Floating Study Bubble'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('bubble_active_switch')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('bubble_synced_cards_count')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('bubble_sync_cards_button')),
+          findsOneWidget,
+        );
+
+        final Finder shieldCard = find.text('Doomscroll Shield');
+        await tester.scrollUntilVisible(
+          shieldCard,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(shieldCard, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('shield_enabled_switch')),
+          findsOneWidget,
+        );
+        expect(find.text('TikTok'), findsOneWidget);
+        expect(find.text('Instagram'), findsOneWidget);
+        expect(find.text('YouTube'), findsOneWidget);
+        expect(find.text('Reddit'), findsOneWidget);
+
+        final Finder previewButton = find.byKey(
+          const ValueKey('shield_preview_nudge_button'),
+        );
+        await tester.scrollUntilVisible(
+          previewButton,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('5m'), findsOneWidget);
+        expect(find.text('15m'), findsOneWidget);
+        expect(find.text('20m'), findsOneWidget);
+        expect(find.text('30m'), findsOneWidget);
+        expect(previewButton, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'toggling shield, watched apps, and threshold persists via SharedPreferences',
+      (WidgetTester tester) async {
+        final MockStudyRepository repository = MockStudyRepository();
+
+        await tester.binding.setSurfaceSize(const Size(430, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: StudyBubbleScreen(repository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder shieldSwitch = find.byKey(
+          const ValueKey('shield_enabled_switch'),
+        );
+        await tester.scrollUntilVisible(
+          shieldSwitch,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        // Enable Doomscroll Shield
+        await tester.tap(shieldSwitch);
+        await tester.pumpAndSettle();
+
+        // Toggle Reddit ON and TikTok OFF
+        final Finder redditChip = find.byKey(
+          const ValueKey('shield_app_com.reddit.frontpage'),
+        );
+        final Finder tiktokChip = find.byKey(
+          const ValueKey('shield_app_com.zhiliaoapp.musically'),
+        );
+        await tester.scrollUntilVisible(
+          redditChip,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(redditChip);
+        await tester.pumpAndSettle();
+        await tester.tap(tiktokChip);
+        await tester.pumpAndSettle();
+
+        // Select 20m threshold
+        final Finder threshold20 = find.byKey(
+          const ValueKey('shield_threshold_20'),
+        );
+        await tester.scrollUntilVisible(
+          threshold20,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(threshold20);
+        await tester.pumpAndSettle();
+
+        final DoomscrollShieldConfig persisted =
+            await StudyBubbleService.instance.loadShieldConfig();
+        expect(persisted.enabled, isTrue);
+        expect(persisted.thresholdMinutes, 20);
+        expect(persisted.watchedPackages, contains('com.reddit.frontpage'));
+        expect(
+          persisted.watchedPackages,
+          isNot(contains('com.zhiliaoapp.musically')),
+        );
+        expect(persisted.watchedPackages, contains('com.instagram.android'));
+      },
+    );
+
+    testWidgets(
+      'opening StudyBubbleScreen from StudyToolsScreen navigates cleanly',
+      (WidgetTester tester) async {
+        final MockStudyRepository repository = MockStudyRepository();
+
+        await tester.binding.setSurfaceSize(const Size(430, 960));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: StudyToolsScreen(repository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder openBubbleButton = find.byKey(
+          const ValueKey('study_tools_open_bubble_button'),
+        );
+        await tester.scrollUntilVisible(
+          openBubbleButton,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(openBubbleButton, findsOneWidget);
+        await tester.tap(openBubbleButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(StudyBubbleScreen), findsOneWidget);
+        expect(find.text('Permissions checklist'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'flushPendingRatings saves queued overlay card ratings back into StudyRepository',
+      (WidgetTester tester) async {
+        final MockStudyRepository repository = MockStudyRepository();
+        final List<Deck> decks = await repository.fetchDecks();
+        final Deck deck = decks.first;
+        final List<Flashcard> cards = await repository.fetchFlashcards(
+          deckId: deck.id,
+        );
+        expect(cards, isNotEmpty);
+
+        const MethodChannel channel = MethodChannel(
+          StudyBubbleService.channelName,
+        );
+        StudyBubbleService.instance.allowChannelInTests = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'consumePendingRatings') {
+                return jsonEncode(<Map<String, Object>>[
+                  <String, Object>{
+                    'deckId': deck.id,
+                    'cardId': cards.first.id,
+                    'result': 'gotIt',
+                  },
+                ]);
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final int flushed = await StudyBubbleService.instance
+            .flushPendingRatings(repository);
+        expect(flushed, 1);
+
+        final List<StudyProgress> progress = await repository.fetchProgress(
+          deckId: deck.id,
+        );
+        final StudyProgress saved = progress.firstWhere(
+          (StudyProgress p) => p.cardId == cards.first.id,
+        );
+        expect(saved.lastResult, StudyResult.gotIt);
+      },
+    );
+  });
+}
