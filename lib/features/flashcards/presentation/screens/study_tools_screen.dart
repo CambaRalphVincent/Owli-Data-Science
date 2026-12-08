@@ -440,6 +440,175 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     CosmicEntrance(
                       index: 0,
                       child: _sectionCard(
+                        title: isBreak ? 'Break timer' : 'Pomodoro focus',
+                        icon: isBreak
+                            ? Icons.coffee_rounded
+                            : Icons.timer_rounded,
+                        tone: isBreak
+                            ? CosmicBadgeTone.aqua
+                            : CosmicBadgeTone.violet,
+                        showBackPlate: true,
+                        child: Column(
+                          children: <Widget>[
+                            SizedBox(
+                              width: 196,
+                              height: 196,
+                              child: CustomPaint(
+                                painter: _PomodoroRingPainter(
+                                  progress: _timer.progress,
+                                  accentColor: timerAccent,
+                                  isBreak: isBreak,
+                                ),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isBreak
+                                              ? const Color(0xFFE0FAFE)
+                                              : AppColors.warmCream,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          isBreak ? 'Break' : 'Focus',
+                                          style: AppTypography.caption(
+                                            color: isBreak
+                                                ? const Color(0xFF0E7490)
+                                                : AppColors.warmCreamForeground,
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _timer.formattedTime,
+                                        style: AppTypography.statNumber(
+                                          color: AppColors.deepPlum,
+                                          fontSize: 44,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _focusPresets.map((int value) {
+                                final bool selected =
+                                    _timer.selectedFocusMinutes == value;
+                                return ChoiceChip(
+                                  label: Text('Focus $value min'),
+                                  selected: selected,
+                                  selectedColor: AppColors.cosmicViolet,
+                                  checkmarkColor: Colors.white,
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: isRunning
+                                      ? null
+                                      : (_) => _setPresets(focus: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _breakPresets.map((int value) {
+                                final bool selected =
+                                    _timer.selectedBreakMinutes == value;
+                                return ChoiceChip(
+                                  label: Text('Break $value min'),
+                                  selected: selected,
+                                  selectedColor: const Color(0xFF0891B2),
+                                  checkmarkColor: Colors.white,
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: isRunning
+                                      ? null
+                                      : (_) => _setPresets(rest: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    key: const ValueKey(
+                                      'study_tools_primary_timer_button',
+                                    ),
+                                    onPressed: _toggleTimer,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: isBreak
+                                          ? const Color(0xFF0891B2)
+                                          : AppColors.cosmicViolet,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    icon: Icon(
+                                      isRunning
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                    ),
+                                    label: Text(
+                                      isRunning
+                                          ? 'Pause'
+                                          : (isPaused ? 'Resume' : 'Start'),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'study_tools_reset_timer_button',
+                                  ),
+                                  onPressed: _reset,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.deepPlum,
+                                    backgroundColor: AppColors.softLavender,
+                                    side: const BorderSide(
+                                      color: AppColors.lavenderBorder,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.restart_alt_rounded),
+                                  label: const Text('Reset'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              isBreak
+                                  ? 'Choose a break, then start when you are ready.'
+                                  : 'Completed focus blocks add minutes to your study history.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 1,
+                      child: _sectionCard(
                         title: 'Study streak',
                         icon: Icons.local_fire_department_rounded,
                         tone: CosmicBadgeTone.amber,
@@ -486,7 +655,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     ),
                     const SizedBox(height: 16),
                     CosmicEntrance(
-                      index: 1,
+                      index: 2,
                       child: _sectionCard(
                         title: 'Weekly goals & achievements',
                         icon: Icons.emoji_events_rounded,
@@ -586,7 +755,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     ),
                     const SizedBox(height: 16),
                     CosmicEntrance(
-                      index: 2,
+                      index: 3,
                       child: _sectionCard(
                         title: 'Study groups',
                         icon: Icons.groups_rounded,
@@ -617,7 +786,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     ),
                     const SizedBox(height: 16),
                     CosmicEntrance(
-                      index: 3,
+                      index: 4,
                       child: _sectionCard(
                         title: 'Progress insights',
                         icon: Icons.insights_rounded,
@@ -648,7 +817,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     ),
                     const SizedBox(height: 16),
                     CosmicEntrance(
-                      index: 4,
+                      index: 5,
                       child: _sectionCard(
                         title: 'Study calendar',
                         icon: Icons.calendar_month_rounded,
@@ -674,173 +843,6 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                             icon: const Icon(Icons.calendar_month_outlined),
                             label: const Text('Open study calendar'),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    CosmicEntrance(
-                      index: 5,
-                      child: _sectionCard(
-                        title: isBreak ? 'Break timer' : 'Pomodoro focus',
-                        icon: isBreak
-                            ? Icons.coffee_rounded
-                            : Icons.timer_rounded,
-                        tone: isBreak
-                            ? CosmicBadgeTone.aqua
-                            : CosmicBadgeTone.violet,
-                        showBackPlate: true,
-                        child: Column(
-                          children: <Widget>[
-                            SizedBox(
-                              width: 196,
-                              height: 196,
-                              child: CustomPaint(
-                                painter: _PomodoroRingPainter(
-                                  progress: _timer.progress,
-                                  accentColor: timerAccent,
-                                  isBreak: isBreak,
-                                ),
-                                child: Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isBreak
-                                              ? const Color(0xFFE0FAFE)
-                                              : AppColors.warmCream,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          isBreak ? 'Break' : 'Focus',
-                                          style: AppTypography.caption(
-                                            color: isBreak
-                                                ? const Color(0xFF0E7490)
-                                                : AppColors.warmCreamForeground,
-                                          ).copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        _timer.formattedTime,
-                                        style: AppTypography.statNumber(
-                                          color: AppColors.deepPlum,
-                                          fontSize: 44,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: _focusPresets.map((int value) {
-                                final bool selected =
-                                    _timer.selectedFocusMinutes == value;
-                                return ChoiceChip(
-                                  label: Text('Focus $value min'),
-                                  selected: selected,
-                                  selectedColor: AppColors.cosmicViolet,
-                                  labelStyle: AppTypography.caption(
-                                    color: selected
-                                        ? Colors.white
-                                        : AppColors.deepPlum,
-                                  ).copyWith(fontWeight: FontWeight.w700),
-                                  onSelected: isRunning
-                                      ? null
-                                      : (_) => _setPresets(focus: value),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: _breakPresets.map((int value) {
-                                final bool selected =
-                                    _timer.selectedBreakMinutes == value;
-                                return ChoiceChip(
-                                  label: Text('Break $value min'),
-                                  selected: selected,
-                                  selectedColor: const Color(0xFF0891B2),
-                                  labelStyle: AppTypography.caption(
-                                    color: selected
-                                        ? Colors.white
-                                        : AppColors.deepPlum,
-                                  ).copyWith(fontWeight: FontWeight.w700),
-                                  onSelected: isRunning
-                                      ? null
-                                      : (_) => _setPresets(rest: value),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    key: const ValueKey(
-                                      'study_tools_primary_timer_button',
-                                    ),
-                                    onPressed: _toggleTimer,
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: isBreak
-                                          ? const Color(0xFF0891B2)
-                                          : AppColors.cosmicViolet,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    icon: Icon(
-                                      isRunning
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                    ),
-                                    label: Text(
-                                      isRunning
-                                          ? 'Pause'
-                                          : (isPaused ? 'Resume' : 'Start'),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                OutlinedButton.icon(
-                                  key: const ValueKey(
-                                    'study_tools_reset_timer_button',
-                                  ),
-                                  onPressed: _reset,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.deepPlum,
-                                    backgroundColor: AppColors.softLavender,
-                                    side: const BorderSide(
-                                      color: AppColors.lavenderBorder,
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.restart_alt_rounded),
-                                  label: const Text('Reset'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              isBreak
-                                  ? 'Choose a break, then start when you are ready.'
-                                  : 'Completed focus blocks add minutes to your study history.',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.caption(),
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -975,18 +977,21 @@ class _PomodoroRingPainter extends CustomPainter {
 
     if (progress <= 0) return;
     final SweepGradient gradient = SweepGradient(
-      startAngle: -math.pi / 2,
-      endAngle: (3 * math.pi) / 2,
+      startAngle: 0.0,
+      endAngle: math.pi * 2,
+      transform: const GradientRotation(-math.pi / 2),
       colors: isBreak
           ? const <Color>[
               Color(0xFF0891B2),
               AppColors.brightAqua,
               AppColors.cosmicAqua,
+              Color(0xFF0891B2),
             ]
           : const <Color>[
               AppColors.cosmicViolet,
               AppColors.primaryPurple,
               AppColors.warmGold,
+              AppColors.cosmicViolet,
             ],
     );
 
