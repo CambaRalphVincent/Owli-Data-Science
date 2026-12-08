@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../../flashcards/domain/models/deck.dart';
 import '../../../flashcards/domain/models/flashcard.dart';
 import '../../../flashcards/domain/repositories/study_repository.dart';
@@ -78,7 +80,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             type: _SearchResultType.note,
             title: note.title.isEmpty ? 'Untitled note' : note.title,
             subtitle: 'Note · ${subjectNames[note.subjectId] ?? 'Subject'}',
-            searchText: '${note.title} ${note.body} ${note.tags.join(' ')} '
+            searchText:
+                '${note.title} ${note.body} ${note.tags.join(' ')} '
                 '${subjectNames[note.subjectId] ?? ''}',
           ),
         for (final Deck deck in decks)
@@ -90,9 +93,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           ),
       ];
       final List<List<Flashcard>> cardsByDeck = await Future.wait(
-        decks.map((Deck deck) => widget.studyRepository.fetchFlashcards(deckId: deck.id)),
+        decks.map(
+          (Deck deck) =>
+              widget.studyRepository.fetchFlashcards(deckId: deck.id),
+        ),
       );
-      for (var i = 0; i < decks.length; i++) {
+      for (int i = 0; i < decks.length; i++) {
         final Deck deck = decks[i];
         for (final Flashcard card in cardsByDeck[i]) {
           results.add(
@@ -123,7 +129,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final String query = _controller.text.trim().toLowerCase();
     if (query.isEmpty) return const <_SearchResult>[];
     return _index
-        .where((_SearchResult result) => result.searchText.toLowerCase().contains(query))
+        .where(
+          (_SearchResult result) =>
+              result.searchText.toLowerCase().contains(query),
+        )
         .take(100)
         .toList(growable: false);
   }
@@ -140,73 +149,238 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final List<_SearchResult> matches = _matches;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Search everything')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: TextField(
-                    controller: _controller,
-                    autofocus: true,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Search notes, decks, and cards',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _controller.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _controller.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.close_rounded),
-                            ),
+    return CosmicBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+                    child: Row(
+                      children: <Widget>[
+                        IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.cardSurface,
+                            foregroundColor: AppColors.deepPlum,
+                            fixedSize: const Size(44, 44),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(
+                            Icons.chevron_left_rounded,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Search everything',
+                                style: AppTypography.screenTitle(),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Notes, decks, and flashcards',
+                                style: AppTypography.screenSubtitle(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _error != null
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text('Could not load searchable content. Check your connection and try again.'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                    child: TextField(
+                      controller: _controller,
+                      autofocus: true,
+                      onChanged: (_) => setState(() {}),
+                      style: AppTypography.body().copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: AppColors.cardSurface,
+                        hintText: 'Search notes, decks, and cards',
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: AppColors.cosmicViolet,
+                        ),
+                        suffixIcon: _controller.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _controller.clear();
+                                  setState(() {});
+                                },
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppColors.mutedPlum,
+                                ),
                               ),
-                            )
-                          : _controller.text.trim().isEmpty
-                              ? const Center(child: Text('Search titles, note text, tags, and flashcards.'))
-                              : matches.isEmpty
-                                  ? const Center(child: Text('No matching notes, decks, or cards.'))
-                                  : ListView.separated(
-                                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                                      itemCount: matches.length,
-                                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                                      itemBuilder: (BuildContext context, int index) {
-                                        final _SearchResult result = matches[index];
-                                        final IconData icon = switch (result.type) {
-                                          _SearchResultType.note => Icons.description_outlined,
-                                          _SearchResultType.deck => Icons.style_outlined,
-                                          _SearchResultType.card => Icons.quiz_outlined,
-                                        };
-                                        return Card(
-                                          child: ListTile(
-                                            leading: Icon(icon, color: AppColors.primaryPurple),
-                                            title: Text(result.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                                            subtitle: Text(result.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-                                            onTap: () => _openResult(result),
-                                          ),
-                                        );
-                                      },
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: _loading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                            ),
+                          )
+                        : _error != null
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: CosmicCard(
+                                showBackPlate: false,
+                                child: Text(
+                                  'Could not load searchable content. Check your connection and try again.',
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.body(),
+                                ),
+                              ),
+                            ),
+                          )
+                        : _controller.text.trim().isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: CosmicCard(
+                                showBackPlate: false,
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Container(
+                                      width: 52,
+                                      height: 52,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.softLavender,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.search_rounded,
+                                        color: AppColors.cosmicViolet,
+                                        size: 26,
+                                      ),
                                     ),
-                ),
-              ],
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Search titles, note text, tags, and flashcards.',
+                                      textAlign: TextAlign.center,
+                                      style: AppTypography.bodyMuted(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        : matches.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: CosmicCard(
+                                showBackPlate: false,
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  'No matching notes, decks, or cards.',
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.bodyMuted(),
+                                ),
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                            itemCount: matches.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (BuildContext context, int index) {
+                              final _SearchResult result = matches[index];
+                              final (IconData icon, Color fg, Color bg) =
+                                  switch (result.type) {
+                                    _SearchResultType.note => (
+                                      Icons.description_outlined,
+                                      AppColors.cosmicViolet,
+                                      AppColors.softLavender,
+                                    ),
+                                    _SearchResultType.deck => (
+                                      Icons.style_outlined,
+                                      AppColors.warmGold,
+                                      AppColors.warmCream,
+                                    ),
+                                    _SearchResultType.card => (
+                                      Icons.quiz_outlined,
+                                      const Color(0xFF0891B2),
+                                      const Color(0xFFE0FAFE),
+                                    ),
+                                  };
+                              return CosmicCard(
+                                showBackPlate: false,
+                                borderRadius: 22,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                onTap: () => _openResult(result),
+                                child: Row(
+                                  children: <Widget>[
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: bg,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(icon, color: fg, size: 20),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            result.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.cardTitle(),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            result.subtitle,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.bodyMuted(),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: AppColors.mutedPlum,
+                                      size: 20,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

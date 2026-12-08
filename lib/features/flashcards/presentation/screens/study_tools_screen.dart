@@ -1,17 +1,20 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/cosmic_background.dart';
-import '../../data/services/study_reminder_service.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../data/repositories/study_group_repository.dart';
-import '../../domain/models/study_streak.dart';
+import '../../data/services/study_reminder_service.dart';
 import '../../domain/models/study_goal.dart';
+import '../../domain/models/study_streak.dart';
 import '../../domain/repositories/study_repository.dart';
-import 'study_insights_screen.dart';
 import 'study_calendar_screen.dart';
 import 'study_groups_screen.dart';
+import 'study_insights_screen.dart';
 
 class StudyToolsScreen extends StatefulWidget {
   const StudyToolsScreen({super.key, required this.repository});
@@ -70,7 +73,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
 
   Future<void> _load() async {
     try {
-      final values = await Future.wait<Object>(<Future<Object>>[
+      final List<Object> values = await Future.wait<Object>(<Future<Object>>[
         widget.repository.fetchStudyStreak(),
         StudyReminderService.instance.loadDailyReminder().then<Object>(
           (TimeOfDay? value) => value ?? _DisabledReminder.instance,
@@ -101,68 +104,152 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
 
     final StudyGoal? selected = await showDialog<StudyGoal>(
       context: context,
+      barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
       builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setDialogState) =>
-            AlertDialog(
-              title: const Text('Weekly study goals'),
-              content: Column(
+        builder: (BuildContext context, StateSetter setDialogState) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
+          child: CosmicModalEntrance(
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: AppColors.cardSurface,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                border: Border.all(
+                  color: AppColors.lavenderBorder,
+                  width: 1.4,
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.cosmicGradientBottom.withValues(
+                      alpha: 0.34,
+                    ),
+                    blurRadius: 32,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(
+                        color: AppColors.warmCream,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.flag_rounded,
+                        color: AppColors.warmGold,
+                        size: 26,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Weekly study goals',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.sectionTitle().copyWith(fontSize: 20),
+                  ),
+                  const SizedBox(height: 18),
                   TextField(
                     controller: cardsController,
                     keyboardType: TextInputType.number,
+                    style: AppTypography.body(),
                     decoration: const InputDecoration(
                       labelText: 'Cards reviewed (0 to disable)',
                     ),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: minutesController,
                     keyboardType: TextInputType.number,
+                    style: AppTypography.body(),
                     decoration: const InputDecoration(
                       labelText: 'Focus minutes (0 to disable)',
                     ),
                   ),
                   if (validationError != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(top: 10),
                       child: Text(
                         validationError!,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                        style: AppTypography.caption(
+                          color: AppColors.destructiveRed,
+                        ),
                       ),
                     ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.softLavender,
+                            foregroundColor: AppColors.deepPlum,
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () {
+                            final int? cards = int.tryParse(
+                              cardsController.text.trim(),
+                            );
+                            final int? minutes = int.tryParse(
+                              minutesController.text.trim(),
+                            );
+                            if (cards == null ||
+                                minutes == null ||
+                                cards < 0 ||
+                                cards > 5000 ||
+                                minutes < 0 ||
+                                minutes > 3000 ||
+                                (cards == 0 && minutes == 0)) {
+                              setDialogState(() {
+                                validationError =
+                                    'Choose at least one target. Cards: 0–5000; minutes: 0–3000.';
+                              });
+                              return;
+                            }
+                            Navigator.pop(
+                              dialogContext,
+                              StudyGoal(
+                                weeklyCardTarget: cards,
+                                weeklyFocusMinuteTarget: minutes,
+                              ),
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.cosmicViolet,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: const Text('Save goals'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    final int? cards = int.tryParse(cardsController.text.trim());
-                    final int? minutes = int.tryParse(minutesController.text.trim());
-                    if (cards == null || minutes == null ||
-                        cards < 0 || cards > 5000 ||
-                        minutes < 0 || minutes > 3000 ||
-                        (cards == 0 && minutes == 0)) {
-                      setDialogState(() {
-                        validationError =
-                            'Choose at least one target. Cards: 0–5000; minutes: 0–3000.';
-                      });
-                      return;
-                    }
-                    Navigator.pop(
-                      dialogContext,
-                      StudyGoal(
-                        weeklyCardTarget: cards,
-                        weeklyFocusMinuteTarget: minutes,
-                      ),
-                    );
-                  },
-                  child: const Text('Save goals'),
-                ),
-              ],
             ),
+          ),
+        ),
       ),
     );
     cardsController.dispose();
@@ -173,13 +260,13 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
       await widget.repository.saveStudyGoal(selected);
       if (!mounted) return;
       setState(() => _goal = selected);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Weekly goals saved.')),
-      );
+      showCosmicSnackBar(context, 'Weekly goals saved.');
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save weekly goals. Try again.')),
+      showCosmicSnackBar(
+        context,
+        'Could not save weekly goals. Try again.',
+        isError: true,
       );
     }
   }
@@ -189,6 +276,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
     required int current,
     required int target,
     required String unit,
+    required Color barColor,
   }) {
     final bool disabled = target == 0;
     final double progress = disabled
@@ -202,18 +290,28 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text(label, style: const TextStyle(color: AppColors.deepPlum)),
               Text(
-                disabled ? 'Off' : '$current / $target $unit',
-                style: const TextStyle(
-                  color: AppColors.mutedPlum,
+                label,
+                style: AppTypography.body().copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              Text(
+                disabled ? 'Off' : '$current / $target $unit',
+                style: AppTypography.label(color: AppColors.mutedPlum),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(value: progress),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 10,
+              backgroundColor: AppColors.softLavender,
+              valueColor: AlwaysStoppedAnimation<Color>(barColor),
+            ),
+          ),
         ],
       ),
     );
@@ -297,12 +395,11 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
       _isBreak = wasFocus;
       _remainingSeconds = (wasFocus ? _breakMinutes : _focusMinutes) * 60;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(wasFocus
-            ? 'Focus complete. Your study time and streak were saved.'
-            : 'Break complete. Ready for another focus session?'),
-      ),
+    showCosmicSnackBar(
+      context,
+      wasFocus
+          ? 'Focus complete. Your study time and streak were saved.'
+          : 'Break complete. Ready for another focus session?',
     );
   }
 
@@ -318,19 +415,17 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
       initialTime: const TimeOfDay(hour: 20, minute: 0),
     );
     if (selected == null) return;
-    final bool scheduled =
-        await StudyReminderService.instance.scheduleDailyReminder(selected);
+    final bool scheduled = await StudyReminderService.instance
+        .scheduleDailyReminder(selected);
     if (!mounted) return;
     if (scheduled) {
       setState(() => _reminderTime = selected);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Daily study reminder enabled.')),
-      );
+      showCosmicSnackBar(context, 'Daily study reminder enabled.');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Allow notifications in system settings to enable reminders.'),
-        ),
+      showCosmicSnackBar(
+        context,
+        'Allow notifications in system settings to enable reminders.',
+        isError: true,
       );
     }
   }
@@ -341,228 +436,486 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
+  double get _timerProgress {
+    final int totalSeconds = (_isBreak ? _breakMinutes : _focusMinutes) * 60;
+    if (totalSeconds <= 0) return 0.0;
+    return (_remainingSeconds / totalSeconds).clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Color timerAccent = _isBreak
+        ? AppColors.brightAqua
+        : AppColors.cosmicViolet;
     return CosmicBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          title: const Text('Study tools'),
-        ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(20),
+          child: Column(
             children: <Widget>[
-              _sectionCard(
-                title: 'Study streak',
-                child: _loading
-                    ? const LinearProgressIndicator()
-                    : Row(
-                        children: <Widget>[
-                          Expanded(child: _stat('Current', '${_streak.currentDays} days')),
-                          Expanded(child: _stat('Longest', '${_streak.longestDays} days')),
-                          Expanded(child: _stat('Study days', '${_streak.totalStudyDays}')),
-                        ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
+                child: Row(
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.cardSurface,
+                        foregroundColor: AppColors.deepPlum,
+                        fixedSize: const Size(44, 44),
+                        padding: EdgeInsets.zero,
                       ),
-              ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: 'Weekly goals & achievements',
-                child: _loading
-                    ? const LinearProgressIndicator()
-                    : Column(
+                      icon: const Icon(Icons.chevron_left_rounded, size: 26),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          _weeklyGoalProgress(
-                            label: 'Cards reviewed',
-                            current: _streak.weeklyCardsReviewed,
-                            target: _goal.weeklyCardTarget,
-                            unit: 'cards',
-                          ),
-                          _weeklyGoalProgress(
-                            label: 'Focus time',
-                            current: _streak.weeklyFocusMinutes,
-                            target: _goal.weeklyFocusMinuteTarget,
-                            unit: 'min',
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: _editWeeklyGoals,
-                              icon: const Icon(Icons.flag_outlined),
-                              label: const Text('Edit weekly goals'),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Badges',
-                            style: TextStyle(
-                              color: AppColors.deepPlum,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: _streak.achievements().map(
-                              (StudyAchievement achievement) => Tooltip(
-                                message: achievement.detail,
-                                child: Chip(
-                                  avatar: Icon(
-                                    achievement.unlocked
-                                        ? Icons.workspace_premium_rounded
-                                        : Icons.lock_outline_rounded,
-                                    size: 18,
-                                    color: achievement.unlocked
-                                        ? AppColors.warmCreamForeground
-                                        : AppColors.mutedPlum,
-                                  ),
-                                  label: Text(achievement.title),
-                                  backgroundColor: achievement.unlocked
-                                      ? AppColors.warmCream
-                                      : AppColors.softLavender,
-                                ),
-                              ),
-                            ).toList(),
+                          Text('Study tools', style: AppTypography.screenTitle()),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Pomodoro, streaks & weekly goals',
+                            style: AppTypography.screenSubtitle(),
                           ),
                         ],
                       ),
-              ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: 'Study groups',
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (BuildContext context) => StudyGroupsScreen(
-                          repository: StudyGroupRepository(),
-                        ),
-                      ),
                     ),
-                    icon: const Icon(Icons.groups_outlined),
-                    label: const Text('Open groups and task boards'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: 'Progress insights',
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (BuildContext context) =>
-                            StudyInsightsScreen(repository: widget.repository),
-                      ),
-                    ),
-                    icon: const Icon(Icons.insights_outlined),
-                    label: const Text('View study history'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: 'Study calendar',
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (BuildContext context) =>
-                            StudyCalendarScreen(repository: widget.repository),
-                      ),
-                    ),
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    label: const Text('Open study calendar'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: _isBreak ? 'Break timer' : 'Pomodoro focus',
-                child: Column(
-                  children: <Widget>[
-                    Text(
-                      _clock,
-                      style: const TextStyle(
-                        color: AppColors.deepPlum,
-                        fontSize: 56,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: _focusPresets.map((int value) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: Text('Focus $value min'),
-                            selected: _focusMinutes == value,
-                            onSelected: _running ? null : (_) => _setPresets(focus: value),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: _breakPresets.map((int value) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: Text('Break $value min'),
-                            selected: _breakMinutes == value,
-                            onSelected: _running ? null : (_) => _setPresets(rest: value),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        FilledButton.icon(
-                          onPressed: _running ? _pause : _start,
-                          icon: Icon(_running ? Icons.pause : Icons.play_arrow),
-                          label: Text(_running ? 'Pause' : 'Start'),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: _reset,
-                          icon: const Icon(Icons.restart_alt),
-                          label: const Text('Reset'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isBreak
-                          ? 'Choose a break, then start when you are ready.'
-                          : 'Completed focus blocks add minutes to your study history.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.mutedPlum),
-                    ),
+                    const SizedBox(width: 8),
+                    const OwliMascotBadge.header(),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              _sectionCard(
-                title: 'Daily study reminder',
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Remind me to study'),
-                  subtitle: Text(
-                    _reminderTime == null
-                        ? 'Off'
-                        : 'Every day at ${_reminderTime!.format(context)}',
-                  ),
-                  value: _reminderTime != null,
-                  onChanged: (_) => _toggleReminder(),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                  children: <Widget>[
+                    CosmicEntrance(
+                      index: 0,
+                      child: _sectionCard(
+                        title: 'Study streak',
+                        icon: Icons.local_fire_department_rounded,
+                        iconColor: AppColors.warmGold,
+                        iconBg: AppColors.warmCream,
+                        showBackPlate: true,
+                        child: _loading
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: const LinearProgressIndicator(
+                                  minHeight: 8,
+                                  backgroundColor: AppColors.softLavender,
+                                ),
+                              )
+                            : Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: _statTile(
+                                      title: 'Current',
+                                      value: '${_streak.currentDays} days',
+                                      tint: AppColors.warmCream,
+                                      accent: AppColors.warmGold,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _statTile(
+                                      title: 'Longest',
+                                      value: '${_streak.longestDays} days',
+                                      tint: AppColors.softLavender,
+                                      accent: AppColors.cosmicViolet,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _statTile(
+                                      title: 'Study days',
+                                      value: '${_streak.totalStudyDays}',
+                                      tint: const Color(0xFFE0FAFE),
+                                      accent: const Color(0xFF0891B2),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 1,
+                      child: _sectionCard(
+                        title: 'Weekly goals & achievements',
+                        icon: Icons.emoji_events_rounded,
+                        iconColor: AppColors.cosmicViolet,
+                        iconBg: AppColors.softLavender,
+                        child: _loading
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: const LinearProgressIndicator(
+                                  minHeight: 8,
+                                  backgroundColor: AppColors.softLavender,
+                                ),
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  _weeklyGoalProgress(
+                                    label: 'Cards reviewed',
+                                    current: _streak.weeklyCardsReviewed,
+                                    target: _goal.weeklyCardTarget,
+                                    unit: 'cards',
+                                    barColor: AppColors.cosmicVioletLight,
+                                  ),
+                                  _weeklyGoalProgress(
+                                    label: 'Focus time',
+                                    current: _streak.weeklyFocusMinutes,
+                                    target: _goal.weeklyFocusMinuteTarget,
+                                    unit: 'min',
+                                    barColor: AppColors.brightAqua,
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: _editWeeklyGoals,
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.cosmicViolet,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.flag_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Edit weekly goals'),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Badges',
+                                    style: AppTypography.cardTitle(),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _streak.achievements().map((
+                                      StudyAchievement achievement,
+                                    ) {
+                                      return Tooltip(
+                                        message: achievement.detail,
+                                        child: Chip(
+                                          avatar: Icon(
+                                            achievement.unlocked
+                                                ? Icons
+                                                      .workspace_premium_rounded
+                                                : Icons.lock_outline_rounded,
+                                            size: 18,
+                                            color: achievement.unlocked
+                                                ? AppColors.warmGold
+                                                : AppColors.mutedPlum,
+                                          ),
+                                          label: Text(
+                                            achievement.title,
+                                            style: AppTypography.caption(
+                                              color: achievement.unlocked
+                                                  ? AppColors
+                                                        .warmCreamForeground
+                                                  : AppColors.mutedPlum,
+                                            ).copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          backgroundColor: achievement.unlocked
+                                              ? AppColors.warmCream
+                                              : AppColors.softLavender,
+                                          side: BorderSide(
+                                            color: achievement.unlocked
+                                                ? AppColors.warmGold.withValues(
+                                                    alpha: 0.45,
+                                                  )
+                                                : AppColors.lavenderBorder,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 2,
+                      child: _sectionCard(
+                        title: 'Study groups',
+                        icon: Icons.groups_rounded,
+                        iconColor: AppColors.cosmicViolet,
+                        iconBg: AppColors.softLavender,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext context) =>
+                                    StudyGroupsScreen(
+                                      repository: StudyGroupRepository(),
+                                    ),
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.cosmicViolet,
+                              backgroundColor: AppColors.softLavender,
+                              side: const BorderSide(
+                                color: AppColors.lavenderBorder,
+                              ),
+                            ),
+                            icon: const Icon(Icons.groups_outlined),
+                            label: const Text('Open groups and task boards'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 3,
+                      child: _sectionCard(
+                        title: 'Progress insights',
+                        icon: Icons.insights_rounded,
+                        iconColor: const Color(0xFF0891B2),
+                        iconBg: const Color(0xFFE0FAFE),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext context) =>
+                                    StudyInsightsScreen(
+                                      repository: widget.repository,
+                                    ),
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.cosmicViolet,
+                              backgroundColor: AppColors.softLavender,
+                              side: const BorderSide(
+                                color: AppColors.lavenderBorder,
+                              ),
+                            ),
+                            icon: const Icon(Icons.insights_outlined),
+                            label: const Text('View study history'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 4,
+                      child: _sectionCard(
+                        title: 'Study calendar',
+                        icon: Icons.calendar_month_rounded,
+                        iconColor: AppColors.warmGold,
+                        iconBg: AppColors.warmCream,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (BuildContext context) =>
+                                    StudyCalendarScreen(
+                                      repository: widget.repository,
+                                    ),
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.cosmicViolet,
+                              backgroundColor: AppColors.softLavender,
+                              side: const BorderSide(
+                                color: AppColors.lavenderBorder,
+                              ),
+                            ),
+                            icon: const Icon(Icons.calendar_month_outlined),
+                            label: const Text('Open study calendar'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CosmicEntrance(
+                      index: 5,
+                      child: _sectionCard(
+                        title: _isBreak ? 'Break timer' : 'Pomodoro focus',
+                        icon: _isBreak
+                            ? Icons.coffee_rounded
+                            : Icons.timer_rounded,
+                        iconColor: timerAccent,
+                        iconBg: _isBreak
+                            ? const Color(0xFFE0FAFE)
+                            : AppColors.softLavender,
+                        showBackPlate: true,
+                        child: Column(
+                          children: <Widget>[
+                            SizedBox(
+                              width: 196,
+                              height: 196,
+                              child: CustomPaint(
+                                painter: _PomodoroRingPainter(
+                                  progress: _timerProgress,
+                                  accentColor: timerAccent,
+                                  isBreak: _isBreak,
+                                ),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _isBreak
+                                              ? const Color(0xFFE0FAFE)
+                                              : AppColors.warmCream,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _isBreak ? 'Break' : 'Focus',
+                                          style: AppTypography.caption(
+                                            color: _isBreak
+                                                ? const Color(0xFF0E7490)
+                                                : AppColors.warmCreamForeground,
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _clock,
+                                        style: AppTypography.statNumber(
+                                          color: AppColors.deepPlum,
+                                          fontSize: 44,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _focusPresets.map((int value) {
+                                final bool selected = _focusMinutes == value;
+                                return ChoiceChip(
+                                  label: Text('Focus $value min'),
+                                  selected: selected,
+                                  selectedColor: AppColors.cosmicViolet,
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: _running
+                                      ? null
+                                      : (_) => _setPresets(focus: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _breakPresets.map((int value) {
+                                final bool selected = _breakMinutes == value;
+                                return ChoiceChip(
+                                  label: Text('Break $value min'),
+                                  selected: selected,
+                                  selectedColor: const Color(0xFF0891B2),
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: _running
+                                      ? null
+                                      : (_) => _setPresets(rest: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: _running ? _pause : _start,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _isBreak
+                                          ? const Color(0xFF0891B2)
+                                          : AppColors.cosmicViolet,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    icon: Icon(
+                                      _running
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                    ),
+                                    label: Text(_running ? 'Pause' : 'Start'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                OutlinedButton.icon(
+                                  onPressed: _reset,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.deepPlum,
+                                    backgroundColor: AppColors.softLavender,
+                                    side: const BorderSide(
+                                      color: AppColors.lavenderBorder,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.restart_alt_rounded),
+                                  label: const Text('Reset'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              _isBreak
+                                  ? 'Choose a break, then start when you are ready.'
+                                  : 'Completed focus blocks add minutes to your study history.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _sectionCard(
+                      title: 'Daily study reminder',
+                      icon: Icons.notifications_active_rounded,
+                      iconColor: AppColors.cosmicVioletLight,
+                      iconBg: AppColors.softLavender,
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: AppColors.cosmicViolet,
+                        title: Text(
+                          'Remind me to study',
+                          style: AppTypography.cardTitle(),
+                        ),
+                        subtitle: Text(
+                          _reminderTime == null
+                              ? 'Off'
+                              : 'Every day at ${_reminderTime!.format(context)}',
+                          style: AppTypography.bodyMuted(),
+                        ),
+                        value: _reminderTime != null,
+                        onChanged: (_) => _toggleReminder(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -572,37 +925,142 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
     );
   }
 
-  Widget _sectionCard({required String title, required Widget child}) {
-    return Card(
-      color: AppColors.cardSurface,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.deepPlum,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
+  Widget _sectionCard({
+    required String title,
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+    required Widget child,
+    bool showBackPlate = false,
+  }) {
+    return CosmicCard(
+      showBackPlate: showBackPlate,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: iconColor, size: 20),
               ),
-            ),
-            const SizedBox(height: 14),
-            child,
-          ],
-        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(title, style: AppTypography.sectionTitle()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
       ),
     );
   }
 
-  Widget _stat(String title, String value) {
-    return Column(
-      children: <Widget>[
-        Text(value, style: const TextStyle(color: AppColors.deepPlum, fontWeight: FontWeight.w800)),
-        Text(title, style: const TextStyle(color: AppColors.mutedPlum, fontSize: 12)),
-      ],
+  Widget _statTile({
+    required String title,
+    required String value,
+    required Color tint,
+    required Color accent,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: <Widget>[
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.statNumber(
+              color: AppColors.deepPlum,
+              fontSize: 18,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption(color: accent),
+          ),
+        ],
+      ),
     );
+  }
+}
+
+class _PomodoroRingPainter extends CustomPainter {
+  const _PomodoroRingPainter({
+    required this.progress,
+    required this.accentColor,
+    required this.isBreak,
+  });
+
+  final double progress;
+  final Color accentColor;
+  final bool isBreak;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double radius = (size.shortestSide * 0.5) - 10;
+    final Rect arcRect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = AppColors.softLavender
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 12,
+    );
+
+    if (progress <= 0) return;
+    final SweepGradient gradient = SweepGradient(
+      startAngle: -math.pi / 2,
+      endAngle: (3 * math.pi) / 2,
+      colors: isBreak
+          ? const <Color>[
+              Color(0xFF0891B2),
+              AppColors.brightAqua,
+              AppColors.cosmicAqua,
+            ]
+          : const <Color>[
+              AppColors.cosmicViolet,
+              AppColors.primaryPurple,
+              AppColors.warmGold,
+            ],
+    );
+
+    canvas.drawArc(
+      arcRect,
+      -math.pi / 2,
+      math.pi * 2 * progress.clamp(0.0, 1.0),
+      false,
+      Paint()
+        ..shader = gradient.createShader(arcRect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 12
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PomodoroRingPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.isBreak != isBreak;
   }
 }
 

@@ -20,6 +20,8 @@ class AppColors {
   // Brand & primary accents.
   static const Color primaryPurple = Color(0xFF7C2AE8);
   static const Color primaryPurpleLight = Color(0xFF9F5FF3);
+  static const Color cosmicViolet = Color(0xFF4A269B);
+  static const Color cosmicVioletLight = Color(0xFF5B32B4);
   static const Color orchidPink = Color(0xFFE879F9);
   static const Color moonLavender = Color(0xFFE2D4FF);
 
@@ -56,7 +58,9 @@ class AppColors {
   // Semantic accents.
   static const Color positiveMint = Color(0xFF10B981);
   static const Color cosmicAqua = Color(0xFF5CE1E6);
+  static const Color brightAqua = Color(0xFF22D3EE);
   static const Color goldAccent = Color(0xFFF5B041);
+  static const Color warmGold = Color(0xFFF59E0B);
   static const Color destructiveRed = Color(0xFFA61B2B);
 
   // Semantic aliases (preserved for backward compatibility).

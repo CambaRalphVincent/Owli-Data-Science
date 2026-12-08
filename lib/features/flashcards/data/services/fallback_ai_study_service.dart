@@ -1,14 +1,12 @@
 import 'package:flutter/foundation.dart';
 
 import '../../domain/services/ai_study_service.dart';
-import 'firebase_ai_study_service.dart';
 
 class FallbackAiStudyService implements AiStudyService {
   const FallbackAiStudyService({
-    required AiStudyService remote,
-    required AiStudyService local,
-  }) : _remote = remote,
-       _local = local;
+    required this._remote,
+    required this._local,
+  });
 
   final AiStudyService _remote;
   final AiStudyService _local;

@@ -6,10 +6,9 @@ import '../../domain/services/flashcard_generator_service.dart';
 /// connectivity, provider, quota, or response-format failures.
 class FallbackFlashcardGeneratorService implements FlashcardGeneratorService {
   const FallbackFlashcardGeneratorService({
-    required FlashcardGeneratorService remote,
-    required FlashcardGeneratorService local,
-  }) : _remote = remote,
-       _local = local;
+    required this._remote,
+    required this._local,
+  });
 
   final FlashcardGeneratorService _remote;
   final FlashcardGeneratorService _local;

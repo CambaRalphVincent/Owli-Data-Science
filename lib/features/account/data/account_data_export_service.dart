@@ -99,7 +99,6 @@ class AccountDataExportService {
       mimeType: format == AccountExportFormat.json
           ? 'application/json'
           : 'text/csv',
-      type: FileType.custom,
       allowedExtensions: <String>[extension],
       dialogTitle: 'Save Owli data export',
     );

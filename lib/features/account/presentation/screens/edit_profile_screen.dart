@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
 
 /// Cosmic Purple Edit Profile screen.
@@ -145,31 +146,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Row(
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    OwliMascotBadge(
-                      size: 88,
-                      showOrbits: true,
-                    ),
-                    SizedBox(width: 14),
+                    const OwliMascotBadge(size: 88, showOrbits: true),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
                             'Edit Profile',
-                            style: TextStyle(
-                              color: Colors.white,
+                            style: AppTypography.display().copyWith(
                               fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
                             ),
                           ),
-                          SizedBox(height: 16),
-                          FloatingTagPill(
+                          const SizedBox(height: 16),
+                          const FloatingTagPill(
                             label: 'Make it yours',
-                            dotColor: AppColors.goldAccent,
+                            dotColor: AppColors.warmGold,
                             tiltDegrees: -2.0,
                           ),
                         ],
@@ -186,22 +181,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        const Text(
+                        Text(
                           'Profile Details',
-                          style: TextStyle(
-                            color: AppColors.deepPlum,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: AppTypography.sectionTitle(),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'Username',
-                          style: TextStyle(
-                            color: AppColors.deepPlum,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: AppTypography.label(color: AppColors.deepPlum),
                         ),
                         const SizedBox(height: 8),
                         TextFormField(
@@ -209,9 +196,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           controller: _usernameController,
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _saveChanges(),
-                          style: const TextStyle(
-                            color: AppColors.deepPlum,
-                            fontSize: 15,
+                          style: AppTypography.body().copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                           decoration: const InputDecoration(
@@ -225,10 +210,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           },
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'This is how your name appears in Owli.',
-                          style: TextStyle(
-                            color: AppColors.mutedPlum,
+                          style: AppTypography.bodyMuted().copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -237,11 +221,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           const SizedBox(height: 12),
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(
+                            style: AppTypography.caption(
                               color: AppColors.destructiveRed,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            ).copyWith(fontSize: 13),
                           ),
                         ],
                       ],

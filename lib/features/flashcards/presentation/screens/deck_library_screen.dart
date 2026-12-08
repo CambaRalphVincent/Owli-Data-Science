@@ -288,6 +288,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
       if (file == null || !mounted) return;
 
       final int? byteLength = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
       if (byteLength != null && byteLength > 2 * 1024 * 1024) {
         showCosmicSnackBar(
           context,
@@ -297,6 +298,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
         return;
       }
       final String csvText = utf8.decode(await file.readAsBytes());
+      if (!mounted) return;
       if (csvText.trim().isEmpty) {
         showCosmicSnackBar(context, 'This CSV file is empty.', isError: true);
         return;

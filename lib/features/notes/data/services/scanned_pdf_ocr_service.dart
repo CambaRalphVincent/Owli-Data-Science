@@ -6,8 +6,9 @@ import 'image_ocr_service.dart';
 
 /// Renders PDF pages locally on Android, then recognizes text on-device.
 class ScannedPdfOcrService {
-  const ScannedPdfOcrService({ImageOcrService imageOcr = const ImageOcrService()})
-    : _imageOcr = imageOcr;
+  const ScannedPdfOcrService({
+    this._imageOcr = const ImageOcrService(),
+  });
 
   static const MethodChannel _channel = MethodChannel('owli/pdf_ocr');
   final ImageOcrService _imageOcr;

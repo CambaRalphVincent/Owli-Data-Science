@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/cosmic_widgets.dart';
 import '../data/auth_repository.dart';
 
@@ -17,13 +19,18 @@ class EmailVerificationScreen extends StatefulWidget {
 
 class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     with WidgetsBindingObserver {
-  final AuthRepository _authRepository = AuthRepository();
+  AuthRepository? _cachedAuthRepository;
 
   bool _isChecking = false;
   bool _isSending = false;
   String? _statusMessage;
 
-  String get _email => _authRepository.currentUser?.email ?? 'your email address';
+  AuthRepository? get _authRepository => Firebase.apps.isNotEmpty
+      ? (_cachedAuthRepository ??= AuthRepository())
+      : null;
+
+  String get _email =>
+      _authRepository?.currentUser?.email ?? 'your email address';
 
   @override
   void initState() {
@@ -45,15 +52,15 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   }
 
   Future<void> _checkVerification({bool silent = false}) async {
-    if (_isChecking) return;
+    final AuthRepository? repository = _authRepository;
+    if (_isChecking || repository == null) return;
     setState(() {
       _isChecking = true;
       if (!silent) _statusMessage = null;
     });
 
     try {
-      final bool verified =
-          await _authRepository.refreshEmailVerification();
+      final bool verified = await repository.refreshEmailVerification();
       if (!mounted) return;
       if (verified) {
         context.go('/home');
@@ -81,14 +88,15 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   }
 
   Future<void> _resendVerification() async {
-    if (_isSending) return;
+    final AuthRepository? repository = _authRepository;
+    if (_isSending || repository == null) return;
     setState(() {
       _isSending = true;
       _statusMessage = null;
     });
 
     try {
-      await _authRepository.resendVerificationEmail();
+      await repository.resendVerificationEmail();
       if (!mounted) return;
       setState(() {
         _statusMessage = 'A new verification link was sent to $_email.';
@@ -111,7 +119,10 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   }
 
   Future<void> _signOut() async {
-    await _authRepository.signOut();
+    final AuthRepository? repository = _authRepository;
+    if (repository != null) {
+      await repository.signOut();
+    }
     if (mounted) context.go('/login');
   }
 
@@ -123,82 +134,157 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(24, 56, 24, 28),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: CosmicCard(
-                  showBackPlate: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: CosmicEntrance(
+                  index: 0,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.topCenter,
                     children: <Widget>[
-                      const Icon(
-                        Icons.mark_email_unread_outlined,
-                        color: AppColors.primaryPurple,
-                        size: 48,
-                      ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Verify your email',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.deepPlum,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'We sent a verification link to $_email. Open it in your email app, such as Gmail, then return here to continue.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.mutedPlum,
-                          fontSize: 15,
-                          height: 1.45,
-                        ),
-                      ),
-                      if (_statusMessage != null) ...<Widget>[
-                        const SizedBox(height: 16),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _statusMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: AppColors.primaryPurple,
-                              fontSize: 13,
-                              height: 1.4,
+                      CosmicCard(
+                        showBackPlate: true,
+                        padding: const EdgeInsets.fromLTRB(24, 54, 24, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            const Center(
+                              child: FloatingTagPill(
+                                label: 'Almost there',
+                                dotColor: AppColors.warmGold,
+                                tiltDegrees: -1.5,
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: _isChecking
-                            ? null
-                            : () => _checkVerification(),
-                        child: _isChecking
-                            ? const SizedBox(
-                                height: 18,
-                                width: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                            const SizedBox(height: 16),
+                            Center(
+                              child: Container(
+                                width: 56,
+                                height: 56,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.softLavender,
+                                  shape: BoxShape.circle,
                                 ),
-                              )
-                            : const Text("I've verified my email"),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: _isSending ? null : _resendVerification,
-                        child: Text(
-                          _isSending
-                              ? 'Sending link...'
-                              : 'Resend verification link',
+                                child: const Icon(
+                                  Icons.mark_email_unread_outlined,
+                                  color: AppColors.cosmicViolet,
+                                  size: 28,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Verify your email',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.screenTitle(
+                                color: AppColors.deepPlum,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'We sent a verification link to $_email. Open it in your email app, such as Gmail, then return here to continue.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.bodyMuted().copyWith(
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            if (_statusMessage != null) ...<Widget>[
+                              const SizedBox(height: 16),
+                              Semantics(
+                                liveRegion: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.softLavender,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: AppColors.lavenderBorder,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _statusMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.label(
+                                      color: AppColors.cosmicViolet,
+                                    ).copyWith(fontSize: 13, height: 1.4),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            FilledButton(
+                              onPressed: _isChecking
+                                  ? null
+                                  : () => _checkVerification(),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.cosmicViolet,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(double.infinity, 52),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: _isChecking
+                                  ? const SizedBox(
+                                      height: 18,
+                                      width: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      "I've verified my email",
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton(
+                              onPressed: _isSending
+                                  ? null
+                                  : _resendVerification,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.cosmicViolet,
+                                backgroundColor: AppColors.softLavender,
+                                side: const BorderSide(
+                                  color: AppColors.lavenderBorder,
+                                ),
+                                minimumSize: const Size(double.infinity, 48),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(
+                                _isSending
+                                    ? 'Sending link...'
+                                    : 'Resend verification link',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: _signOut,
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.mutedPlum,
+                                minimumSize: const Size(double.infinity, 44),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: const Text(
+                                'Sign out',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      TextButton(
-                        onPressed: _signOut,
-                        child: const Text('Sign out'),
+                      const Positioned(
+                        top: -40,
+                        child: OwliMascotBadge.modal(),
                       ),
                     ],
                   ),

@@ -30,7 +30,7 @@ class DocxTextExtractor {
     if (documentFile == null) {
       throw const FormatException('This DOCX has no Word document content.');
     }
-    final Object? rawContent = documentFile.content;
+    final Object rawContent = documentFile.content;
     if (rawContent is! List<int> ||
         rawContent.length > maxDocumentXmlBytes) {
       throw const FormatException('The DOCX document content is too large.');

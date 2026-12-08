@@ -958,9 +958,7 @@ class DeckRepository {
       final Object? rawDay = data['dayKey'];
       if (rawDay is! String || rawDay.length != 8) continue;
       final DateTime? date = DateTime.tryParse(
-        rawDay.substring(0, 4) + '-' +
-        rawDay.substring(4, 6) + '-' +
-        rawDay.substring(6, 8),
+        '${rawDay.substring(0, 4)}-${rawDay.substring(4, 6)}-${rawDay.substring(6, 8)}',
       );
       if (date == null || date.isBefore(firstDay) || date.isAfter(today)) continue;
       activity.add(StudyDayInsight(

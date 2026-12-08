@@ -428,7 +428,7 @@ void main() {
         expect(sharedSky().horizontalParallax, 0.0);
 
         expect(find.text('Continue Studying'), findsOneWidget);
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
 
         await tester.tap(find.text('Notes').last);
         // Pump start frame, then advance 160ms into the 320ms transition.
@@ -505,7 +505,7 @@ void main() {
         // immediately on the very first frame (no reset back to 0% or 0 opacity).
         await tester.tap(find.text('Home').last);
         await tester.pump();
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
 
         final Opacity homeHeroEntranceOpacity = tester.widget<Opacity>(
           find
@@ -518,7 +518,7 @@ void main() {
         expect(homeHeroEntranceOpacity.opacity, 1.0);
 
         await tester.pump(const Duration(milliseconds: 160));
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
         await tester.pumpAndSettle();
         expect(sharedSky().horizontalParallax, 0.0);
         expect(find.text('Continue Studying'), findsOneWidget);

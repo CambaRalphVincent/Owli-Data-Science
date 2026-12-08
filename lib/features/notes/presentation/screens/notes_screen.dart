@@ -438,6 +438,7 @@ class NotesScreenState extends State<NotesScreen> {
       if (file == null || !mounted) return;
 
       final int? byteLength = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
       if (byteLength != null && byteLength > DocxTextExtractor.maxInputBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose a DOCX file smaller than 5 MB.')),
@@ -445,6 +446,7 @@ class NotesScreenState extends State<NotesScreen> {
         return;
       }
       final Uint8List bytes = await file.readAsBytes();
+      if (!mounted) return;
       if (bytes.length > DocxTextExtractor.maxInputBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose a DOCX file smaller than 5 MB.')),
@@ -487,6 +489,7 @@ class NotesScreenState extends State<NotesScreen> {
       if (file == null || !mounted) return;
 
       final int? byteLength = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
       if (byteLength != null && byteLength > ImageOcrService.maxImageBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose an image smaller than 12 MB.')),
@@ -533,6 +536,7 @@ class NotesScreenState extends State<NotesScreen> {
       );
       if (file == null || !mounted) return;
       final int? byteLength = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
       if (byteLength != null && byteLength > 12 * 1024 * 1024) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose a PDF smaller than 12 MB.')),
@@ -593,6 +597,7 @@ class NotesScreenState extends State<NotesScreen> {
       if (file == null || !mounted) return;
 
       final int? byteLength = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
       if (byteLength != null &&
           byteLength > FirebasePdfNoteGeneratorService.maxPdfBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -621,13 +626,13 @@ class NotesScreenState extends State<NotesScreen> {
       );
       if (confirmed != true || !mounted) return;
       final Uint8List bytes = await file.readAsBytes();
+      if (!mounted) return;
       if (bytes.length > FirebasePdfNoteGeneratorService.maxPdfBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose a PDF smaller than 12 MB.')),
         );
         return;
       }
-      if (!mounted) return;
 
       unawaited(
         showDialog<void>(
