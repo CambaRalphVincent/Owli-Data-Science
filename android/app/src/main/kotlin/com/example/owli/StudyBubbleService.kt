@@ -22,6 +22,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -973,40 +974,14 @@ class StudyBubbleService : Service() {
             ).apply { bottomMargin = dp(14) },
         )
 
-        // Stacked Flashcard Surface: lavender back-plate peeking behind white card
-        val stackedCardFrame = FrameLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
-
-        val backPlate = View(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setColor(Color.argb(214, 200, 178, 250)) // #C8B2FA
-            }
-        }
-        stackedCardFrame.addView(
-            backPlate,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            ).apply {
-                marginStart = dp(10)
-                marginEnd = dp(10)
-                topMargin = dp(10)
-            },
-        )
-
+        // Stacked Flashcard Surface: LayerDrawable (lavender back-plate + white card face)
+        // directly on a WRAP_CONTENT container so the WindowManager overlay never stretches.
         val cardFace = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setColor(Color.WHITE)
-            }
+            background = makeStackedCardBackground()
             elevation = dp(6).toFloat()
-            val pad = dp(20)
-            setPadding(pad, pad, pad, pad)
-            minimumHeight = dp(128)
+            setPadding(dp(20), dp(20), dp(20), dp(28))
+            minimumHeight = dp(136)
             cameraDistance = 8000f * resources.displayMetrics.density
         }
         quizCardFaceView = cardFace
@@ -1035,15 +1010,8 @@ class StudyBubbleService : Service() {
             cardFace.addView(emptyTitle)
             cardFace.addView(emptyBody)
 
-            stackedCardFrame.addView(
-                cardFace,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) },
-            )
             root.addView(
-                stackedCardFrame,
+                cardFace,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1083,8 +1051,9 @@ class StudyBubbleService : Service() {
         }
         cardFace.addView(sidePill)
 
-        val scrollContainer = ScrollView(this).apply {
+        val scrollContainer = MaxHeightScrollView(this, dp(220)).apply {
             isFillViewport = false
+            isVerticalScrollBarEnabled = true
         }
         val cardText = TextView(this).apply {
             text = if (isCardFlipped) currentCard.back else currentCard.front
@@ -1103,16 +1072,8 @@ class StudyBubbleService : Service() {
             ),
         )
 
-        stackedCardFrame.addView(
-            cardFace,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(8) },
-        )
-
         root.addView(
-            stackedCardFrame,
+            cardFace,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1210,6 +1171,24 @@ class StudyBubbleService : Service() {
                 }
             }
             .start()
+    }
+
+    private fun makeStackedCardBackground(): LayerDrawable {
+        val backPlate = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(Color.parseColor("#C8B2FA"))
+        }
+        val frontFace = GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(Color.WHITE)
+        }
+        val inset = dp(8)
+        return LayerDrawable(arrayOf(backPlate, frontFace)).apply {
+            // Layer 0 (lavender back-plate): 8dp left/right/top, 0dp bottom
+            setLayerInset(0, inset, inset, inset, 0)
+            // Layer 1 (white card face): 0dp left/right/top, 8dp bottom
+            setLayerInset(1, 0, 0, 0, inset)
+        }
     }
 
     private fun makeSidePill(label: String, bgColor: Int, textColor: Int): TextView {
@@ -1412,6 +1391,26 @@ class StudyBubbleService : Service() {
 
     private fun dpf(value: Float): Int {
         return (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    }
+
+    /** ScrollView capped at [maxHeightPx] so long flashcards scroll without overflowing. */
+    private class MaxHeightScrollView(
+        context: Context,
+        private val maxHeightPx: Int,
+    ) : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            val size = MeasureSpec.getSize(heightMeasureSpec)
+            val maxAllowed = if (mode == MeasureSpec.UNSPECIFIED) {
+                maxHeightPx
+            } else {
+                min(size, maxHeightPx)
+            }
+            super.onMeasure(
+                widthMeasureSpec,
+                MeasureSpec.makeMeasureSpec(maxAllowed, MeasureSpec.AT_MOST),
+            )
+        }
     }
 
     /** Small speech-bubble pointer triangle aimed at the floating Owli orb. */

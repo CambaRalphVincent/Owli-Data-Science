@@ -4,5 +4,6 @@ export 'cosmic_dialogs.dart';
 export 'cosmic_icon_badge.dart';
 export 'cosmic_motion.dart';
 export 'cosmic_snackbar.dart';
+export 'cosmic_splash_overlay.dart';
 export 'floating_tag_pill.dart';
 export 'owli_mascot_badge.dart';

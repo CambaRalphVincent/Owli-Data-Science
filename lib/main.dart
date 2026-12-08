@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/accessibility/accessibility_preferences.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/cosmic_splash_overlay.dart';
 import 'features/flashcards/data/services/study_reminder_service.dart';
 
 import 'firebase_options.dart';
@@ -73,7 +74,9 @@ class MyApp extends ConsumerWidget {
                       disableAnimations:
                           media.disableAnimations || accessibility.reducedMotion,
                     ),
-                    child: child ?? const SizedBox.shrink(),
+                    child: CosmicSplashOverlay(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
