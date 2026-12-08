@@ -170,19 +170,12 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Center(
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: const BoxDecoration(
-                        color: AppColors.warmCream,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.flag_rounded,
-                        color: AppColors.warmGold,
-                        size: 26,
-                      ),
+                    child: CosmicIconBadge(
+                      icon: Icons.flag_rounded,
+                      tone: CosmicBadgeTone.amber,
+                      size: 52,
+                      iconSize: 26,
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -449,8 +442,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                       child: _sectionCard(
                         title: 'Study streak',
                         icon: Icons.local_fire_department_rounded,
-                        iconColor: AppColors.warmGold,
-                        iconBg: AppColors.warmCream,
+                        tone: CosmicBadgeTone.amber,
                         showBackPlate: true,
                         child: _loading
                             ? ClipRRect(
@@ -498,8 +490,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                       child: _sectionCard(
                         title: 'Weekly goals & achievements',
                         icon: Icons.emoji_events_rounded,
-                        iconColor: AppColors.cosmicViolet,
-                        iconBg: AppColors.softLavender,
+                        tone: CosmicBadgeTone.violet,
                         child: _loading
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(999),
@@ -599,8 +590,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                       child: _sectionCard(
                         title: 'Study groups',
                         icon: Icons.groups_rounded,
-                        iconColor: AppColors.cosmicViolet,
-                        iconBg: AppColors.softLavender,
+                        tone: CosmicBadgeTone.rose,
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
@@ -631,8 +621,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                       child: _sectionCard(
                         title: 'Progress insights',
                         icon: Icons.insights_rounded,
-                        iconColor: const Color(0xFF0891B2),
-                        iconBg: const Color(0xFFE0FAFE),
+                        tone: CosmicBadgeTone.aqua,
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
@@ -663,8 +652,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                       child: _sectionCard(
                         title: 'Study calendar',
                         icon: Icons.calendar_month_rounded,
-                        iconColor: AppColors.warmGold,
-                        iconBg: AppColors.warmCream,
+                        tone: CosmicBadgeTone.emerald,
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
@@ -697,10 +685,9 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                         icon: isBreak
                             ? Icons.coffee_rounded
                             : Icons.timer_rounded,
-                        iconColor: timerAccent,
-                        iconBg: isBreak
-                            ? const Color(0xFFE0FAFE)
-                            : AppColors.softLavender,
+                        tone: isBreak
+                            ? CosmicBadgeTone.aqua
+                            : CosmicBadgeTone.violet,
                         showBackPlate: true,
                         child: Column(
                           children: <Widget>[
@@ -861,8 +848,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     _sectionCard(
                       title: 'Daily study reminder',
                       icon: Icons.notifications_active_rounded,
-                      iconColor: AppColors.cosmicVioletLight,
-                      iconBg: AppColors.softLavender,
+                      tone: CosmicBadgeTone.amber,
                       child: SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         activeThumbColor: AppColors.cosmicViolet,
@@ -893,8 +879,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
   Widget _sectionCard({
     required String title,
     required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
+    required CosmicBadgeTone tone,
     required Widget child,
     bool showBackPlate = false,
   }) {
@@ -906,15 +891,12 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, color: iconColor, size: 20),
+              CosmicIconBadge(
+                icon: icon,
+                tone: tone,
+                size: 42,
+                iconSize: 21,
+                borderRadius: BorderRadius.circular(14),
               ),
               const SizedBox(width: 12),
               Expanded(

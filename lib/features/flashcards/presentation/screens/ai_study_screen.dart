@@ -227,8 +227,7 @@ class _SummaryTabState extends State<_SummaryTab> {
         index: 0,
         child: _IntroCard(
           icon: Icons.summarize_outlined,
-          accentColor: AppColors.cosmicViolet,
-          badgeFill: AppColors.softLavender,
+          tone: CosmicBadgeTone.violet,
           title: 'Study summary',
           description: 'Turn your note into a concise review of its key ideas.',
         ),
@@ -364,8 +363,7 @@ class _QuizTabState extends State<_QuizTab> {
           index: 0,
           child: _IntroCard(
             icon: Icons.quiz_outlined,
-            accentColor: AppColors.warmGold,
-            badgeFill: AppColors.warmCream,
+            tone: CosmicBadgeTone.amber,
             title: 'Quick quiz',
             description:
                 'Check what you remember with questions based on this note.',
@@ -592,8 +590,7 @@ class _ReviewerTabState extends State<_ReviewerTab> {
           index: 0,
           child: _IntroCard(
             icon: Icons.psychology_alt_outlined,
-            accentColor: AppColors.brightAqua,
-            badgeFill: Color(0xFFE0FAFE),
+            tone: CosmicBadgeTone.aqua,
             title: 'Active recall reviewer',
             description:
                 'Answer in your own words. Owli will check the key ideas and help you spot what to revisit.',
@@ -741,15 +738,13 @@ class _ToolPage extends StatelessWidget {
 class _IntroCard extends StatelessWidget {
   const _IntroCard({
     required this.icon,
-    required this.accentColor,
-    required this.badgeFill,
+    required this.tone,
     required this.title,
     required this.description,
   });
 
   final IconData icon;
-  final Color accentColor;
-  final Color badgeFill;
+  final CosmicBadgeTone tone;
   final String title;
   final String description;
 
@@ -760,15 +755,12 @@ class _IntroCard extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: badgeFill,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, color: accentColor, size: 24),
+        CosmicIconBadge(
+          icon: icon,
+          tone: tone,
+          size: 50,
+          iconSize: 24,
+          borderRadius: BorderRadius.circular(16),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -955,9 +947,6 @@ class _InlineMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = isError
-        ? AppColors.destructiveRed
-        : AppColors.cosmicViolet;
     final Color fill = isError
         ? const Color(0xFFFDEEEF)
         : AppColors.cardSurface;
@@ -977,21 +966,14 @@ class _InlineMessage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              isError
-                  ? Icons.error_outline_rounded
-                  : Icons.auto_awesome_rounded,
-              color: accent,
-              size: 16,
-            ),
+          CosmicIconBadge(
+            icon: isError
+                ? Icons.error_outline_rounded
+                : Icons.auto_awesome_rounded,
+            tone: isError ? CosmicBadgeTone.rose : CosmicBadgeTone.violet,
+            size: 30,
+            iconSize: 16,
+            borderRadius: BorderRadius.circular(10),
           ),
           const SizedBox(width: 10),
           Expanded(

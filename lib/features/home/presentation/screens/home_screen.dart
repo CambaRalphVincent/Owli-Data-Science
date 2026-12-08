@@ -145,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onSearch: widget.onSearch,
                   onOpenStudyTools: widget.onOpenStudyTools,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 CosmicEntrance(
                   index: 0,
@@ -156,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onOpenStudyTools: widget.onOpenStudyTools,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 CosmicEntrance(
                   index: 1,
@@ -169,6 +169,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                 child: Row(
                   children: <Widget>[
+                    CosmicIconBadge(
+                      icon: Icons.style_rounded,
+                      tone: CosmicBadgeTone.violet,
+                      size: 46,
+                      iconSize: 22,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AppColors.deepPlum,
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.3,
                             ),
@@ -205,16 +213,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 10),
                     ElevatedButton(
                       key: const ValueKey('home_resume_button'),
                       onPressed: widget.onResumeStudy,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryPurple,
                         foregroundColor: Colors.white,
-                        minimumSize: const Size(112, 48),
+                        minimumSize: const Size(98, 46),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                          horizontal: 20,
                           vertical: 12,
                         ),
                         shape: const StadiumBorder(),
@@ -275,14 +283,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     showBackPlate: false,
                     padding: const EdgeInsets.all(20),
                     onTap: widget.onViewAllNotes,
-                    child: const Row(
+                    child: Row(
                       children: <Widget>[
-                        Icon(
-                          Icons.description_outlined,
-                          color: AppColors.primaryPurple,
+                        CosmicIconBadge(
+                          icon: Icons.description_outlined,
+                          tone: CosmicBadgeTone.violet,
+                          size: 42,
+                          iconSize: 20,
+                          borderRadius: BorderRadius.circular(13),
                         ),
-                        SizedBox(width: 12),
-                        Expanded(
+                        const SizedBox(width: 12),
+                        const Expanded(
                           child: Text(
                             'No notes yet. Tap View All to write your first note.',
                             style: TextStyle(
@@ -322,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ],
                 ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
 
               CosmicEntrance(
                 index: 3,
@@ -565,23 +576,14 @@ class _FocusAndStreaksCard extends StatelessWidget {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: isBreak
-                          ? const Color(0xFFE0FAFE)
-                          : AppColors.warmCream,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      isBreak ? Icons.coffee_rounded : Icons.timer_rounded,
-                      color: isBreak
-                          ? const Color(0xFF0891B2)
-                          : AppColors.warmGold,
-                      size: 19,
-                    ),
+                  CosmicIconBadge(
+                    icon: isBreak ? Icons.coffee_rounded : Icons.timer_rounded,
+                    tone: isBreak
+                        ? CosmicBadgeTone.aqua
+                        : CosmicBadgeTone.amber,
+                    size: 38,
+                    iconSize: 19,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -785,12 +787,6 @@ class _RecentNoteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color badgeFill =
-        note.warmAccent ? AppColors.warmCream : AppColors.softLavender;
-    final Color iconColor = note.warmAccent
-        ? AppColors.warmCreamForeground
-        : AppColors.primaryPurple;
-
     return CosmicCard(
       showBackPlate: false,
       borderRadius: 24,
@@ -801,18 +797,14 @@ class _RecentNoteTile extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: badgeFill,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(
-                  Icons.description_outlined,
-                  color: iconColor,
-                  size: 20,
-                ),
+              CosmicIconBadge(
+                icon: Icons.description_outlined,
+                tone: note.warmAccent
+                    ? CosmicBadgeTone.amber
+                    : CosmicBadgeTone.violet,
+                size: 40,
+                iconSize: 19,
+                borderRadius: BorderRadius.circular(13),
               ),
               const SizedBox(width: 10),
               Expanded(

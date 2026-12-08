@@ -7,6 +7,7 @@ import '../../features/flashcards/domain/services/flashcard_generator_service.da
 import '../../features/notes/domain/models/note_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/cosmic_icon_badge.dart';
 import '../widgets/cosmic_motion.dart';
 import '../widgets/owli_mascot_badge.dart';
 
@@ -529,7 +530,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_note'),
                                 label: '+ New Note',
                                 backgroundColor: AppColors.softLavender,
-                                iconColor: AppColors.deepPlum,
+                                badgeTone: CosmicBadgeTone.violet,
                                 textColor: AppColors.deepPlum,
                                 icon: Icons.description_outlined,
                                 onHighlightChanged: (bool pressed) =>
@@ -547,7 +548,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_deck'),
                                 label: '+ New Deck',
                                 backgroundColor: AppColors.primaryPurple,
-                                iconColor: AppColors.primaryPurple,
+                                badgeTone: CosmicBadgeTone.aqua,
                                 textColor: Colors.white,
                                 icon: Icons.filter_none_rounded,
                                 onHighlightChanged: (bool pressed) =>
@@ -565,7 +566,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_subject'),
                                 label: '+ New Subject',
                                 backgroundColor: AppColors.warmCream,
-                                iconColor: AppColors.warmCreamForeground,
+                                badgeTone: CosmicBadgeTone.amber,
                                 textColor: AppColors.warmCreamForeground,
                                 icon: Icons.folder_outlined,
                                 onHighlightChanged: (bool pressed) =>
@@ -593,22 +594,24 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                               _select(context, QuickActionType.focusTimer),
                         ),
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
+                          padding: EdgeInsets.symmetric(vertical: 12),
                           child: Divider(
                             color: AppColors.lavenderBorder,
                             height: 1,
                             thickness: 1.2,
                           ),
                         ),
-                        const Row(
+                        Row(
                           children: <Widget>[
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              color: AppColors.primaryPurple,
-                              size: 16,
+                            CosmicIconBadge(
+                              icon: Icons.auto_awesome_rounded,
+                              tone: CosmicBadgeTone.rose,
+                              size: 24,
+                              iconSize: 13.5,
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            SizedBox(width: 6),
-                            Expanded(
+                            const SizedBox(width: 8),
+                            const Expanded(
                               child: Text(
                                 'Owli AI · Generate from Note',
                                 maxLines: 1,
@@ -981,23 +984,14 @@ class _SavedNotePickerMenuDialog extends StatelessWidget {
                       ),
                       child: Row(
                         children: <Widget>[
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primaryPurple
-                                  : AppColors.softLavender,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.description_outlined,
-                              size: 16,
-                              color: isSelected
-                                  ? Colors.white
-                                  : AppColors.primaryPurple,
-                            ),
+                          CosmicIconBadge(
+                            icon: Icons.description_outlined,
+                            tone: isSelected
+                                ? CosmicBadgeTone.violet
+                                : CosmicBadgeTone.aqua,
+                            size: 34,
+                            iconSize: 17,
+                            borderRadius: BorderRadius.circular(11),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -1250,7 +1244,7 @@ class _ShortcutCard extends StatefulWidget {
     super.key,
     required this.label,
     required this.backgroundColor,
-    required this.iconColor,
+    required this.badgeTone,
     required this.textColor,
     required this.icon,
     required this.onTap,
@@ -1259,7 +1253,7 @@ class _ShortcutCard extends StatefulWidget {
 
   final String label;
   final Color backgroundColor;
-  final Color iconColor;
+  final CosmicBadgeTone badgeTone;
   final Color textColor;
   final IconData icon;
   final VoidCallback onTap;
@@ -1296,20 +1290,18 @@ class _ShortcutCardState extends State<_ShortcutCard> {
           onHighlightChanged: _setPressed,
           borderRadius: radius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: AppColors.cardSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(widget.icon, color: widget.iconColor, size: 21),
+                CosmicIconBadge(
+                  icon: widget.icon,
+                  tone: widget.badgeTone,
+                  size: 44,
+                  iconSize: 21,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
@@ -1377,22 +1369,15 @@ class _FocusTimerShortcutTileState extends State<_FocusTimerShortcutTile> {
           onHighlightChanged: _setPressed,
           borderRadius: radius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Row(
               children: <Widget>[
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: const BoxDecoration(
-                    color: AppColors.warmCream,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.timer_rounded,
-                    color: AppColors.warmGold,
-                    size: 20,
-                  ),
+                CosmicIconBadge(
+                  icon: Icons.timer_rounded,
+                  tone: CosmicBadgeTone.amber,
+                  size: 38,
+                  iconSize: 19,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(

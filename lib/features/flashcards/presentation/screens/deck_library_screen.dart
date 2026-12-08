@@ -916,13 +916,6 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
 
   Widget _buildDeckCard(Deck deck, int index) {
     final int cardCount = _cardCounts[deck.id] ?? 0;
-    final bool warmAccent = index.isOdd;
-    final Color iconBg = warmAccent
-        ? AppColors.warmCream
-        : AppColors.softLavender;
-    final Color iconFg = warmAccent
-        ? AppColors.warmCreamForeground
-        : AppColors.primaryPurple;
 
     return CosmicEntrance(
       key: ValueKey<String>('deck_entrance_${deck.id}'),
@@ -937,14 +930,11 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
         onTap: _isBusy || deck.isInTrash ? null : () => _openDeck(deck),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(Icons.style_rounded, color: iconFg, size: 24),
+            CosmicIconBadge(
+              icon: Icons.style_rounded,
+              tone: CosmicBadgeTone.forIndex(index),
+              size: 50,
+              iconSize: 24,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1065,18 +1055,14 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
       child: Column(
         children: <Widget>[
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: AppColors.softLavender,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(
-              _decks.isEmpty ? Icons.style_outlined : Icons.search_off_rounded,
-              size: 28,
-              color: AppColors.primaryPurple,
-            ),
+          CosmicIconBadge(
+            icon: _decks.isEmpty
+                ? Icons.style_outlined
+                : Icons.search_off_rounded,
+            tone: CosmicBadgeTone.violet,
+            size: 56,
+            iconSize: 28,
+            borderRadius: BorderRadius.circular(18),
           ),
           const SizedBox(height: 14),
           Text(
@@ -1115,18 +1101,12 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: AppColors.destructiveRed.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(
-              Icons.error_outline_rounded,
-              size: 30,
-              color: AppColors.destructiveRed,
-            ),
+          CosmicIconBadge(
+            icon: Icons.error_outline_rounded,
+            tone: CosmicBadgeTone.rose,
+            size: 56,
+            iconSize: 28,
+            borderRadius: BorderRadius.circular(18),
           ),
           const SizedBox(height: 16),
           const Text(

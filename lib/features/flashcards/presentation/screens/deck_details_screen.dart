@@ -632,18 +632,12 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: AppColors.destructiveRed.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Icon(
-                    Icons.error_outline_rounded,
-                    size: 30,
-                    color: AppColors.destructiveRed,
-                  ),
+                CosmicIconBadge(
+                  icon: Icons.error_outline_rounded,
+                  tone: CosmicBadgeTone.rose,
+                  size: 56,
+                  iconSize: 28,
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -825,18 +819,12 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
               child: Column(
                 children: <Widget>[
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: AppColors.softLavender,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(
-                      Icons.style_outlined,
-                      color: AppColors.primaryPurple,
-                      size: 26,
-                    ),
+                  CosmicIconBadge(
+                    icon: Icons.style_outlined,
+                    tone: CosmicBadgeTone.violet,
+                    size: 52,
+                    iconSize: 26,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -957,6 +945,14 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
         children: <Widget>[
           Row(
             children: <Widget>[
+              CosmicIconBadge(
+                icon: Icons.style_rounded,
+                tone: CosmicBadgeTone.violet,
+                size: 38,
+                iconSize: 19,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              const SizedBox(width: 10),
               const Expanded(
                 child: Text(
                   'Deck progress',

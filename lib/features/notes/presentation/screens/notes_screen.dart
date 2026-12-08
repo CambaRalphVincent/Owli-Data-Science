@@ -1140,18 +1140,12 @@ class NotesScreenState extends State<NotesScreen> {
                   ),
                   child: Column(
                     children: <Widget>[
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: AppColors.softLavender,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: const Icon(
-                          Icons.description_outlined,
-                          size: 28,
-                          color: AppColors.primaryPurple,
-                        ),
+                      CosmicIconBadge(
+                        icon: Icons.description_outlined,
+                        tone: CosmicBadgeTone.violet,
+                        size: 56,
+                        iconSize: 28,
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -1258,6 +1252,14 @@ class NotesScreenState extends State<NotesScreen> {
           children: <Widget>[
             Row(
               children: <Widget>[
+                CosmicIconBadge(
+                  icon: Icons.description_outlined,
+                  accentColor: tagColor,
+                  size: 38,
+                  iconSize: 19,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
