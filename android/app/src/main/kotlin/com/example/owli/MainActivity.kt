@@ -1,9 +1,11 @@
 package com.example.owli
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +18,25 @@ import kotlin.math.min
 
 class MainActivity : FlutterActivity() {
     private val pdfExecutor = Executors.newSingleThreadExecutor()
+    private var processTextChannel: MethodChannel? = null
+    private var pendingProcessText: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureProcessText(intent, notifyFlutter = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureProcessText(intent, notifyFlutter = true)
+    }
+
+    override fun onDestroy() {
+        processTextChannel?.setMethodCallHandler(null)
+        processTextChannel = null
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -48,6 +69,48 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        }
+
+        processTextChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PROCESS_TEXT_CHANNEL,
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialProcessText" -> {
+                        val text = pendingProcessText
+                        pendingProcessText = null
+                        result.success(text)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    private fun captureProcessText(intent: Intent?, notifyFlutter: Boolean) {
+        if (intent == null || intent.action != Intent.ACTION_PROCESS_TEXT) return
+        val rawText = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+            ?.toString()
+            ?.trim()
+        // Clear extra immediately to avoid replaying stale captures on relaunch.
+        intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+        if (rawText.isNullOrEmpty()) return
+
+        val boundedText = if (rawText.length > MAX_PROCESS_TEXT_LENGTH) {
+            rawText.substring(0, MAX_PROCESS_TEXT_LENGTH)
+        } else {
+            rawText
+        }
+
+        val channel = processTextChannel
+        if (notifyFlutter && channel != null) {
+            pendingProcessText = null
+            runOnUiThread {
+                channel.invokeMethod("onProcessTextReceived", boundedText)
+            }
+        } else {
+            pendingProcessText = boundedText
         }
     }
 
@@ -119,5 +182,7 @@ class MainActivity : FlutterActivity() {
         private const val MAX_PDF_BYTES = 12L * 1024L * 1024L
         private const val MAX_PAGES = 30
         private const val MAX_BITMAP_SIDE = 1800f
+        private const val PROCESS_TEXT_CHANNEL = "com.example.owli/process_text"
+        private const val MAX_PROCESS_TEXT_LENGTH = 8000
     }
 }

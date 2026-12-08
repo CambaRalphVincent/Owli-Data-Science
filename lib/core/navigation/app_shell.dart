@@ -1,9 +1,12 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../features/account/presentation/screens/account_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/flashcards/data/repositories/mock_study_repository.dart';
 import '../../features/flashcards/data/services/local_ai_study_service.dart';
+import '../../features/flashcards/data/services/process_text_capture_service.dart';
 import '../../features/flashcards/domain/models/study_goal.dart';
 import '../../features/flashcards/domain/models/study_insights.dart';
 import '../../features/flashcards/domain/models/study_progress.dart';
@@ -17,6 +20,7 @@ import '../../features/flashcards/presentation/screens/create_deck_screen.dart';
 import '../../features/flashcards/presentation/screens/deck_library_screen.dart';
 import '../../features/flashcards/presentation/screens/review_generated_cards_screen.dart';
 import '../../features/flashcards/presentation/screens/study_tools_screen.dart';
+import '../../features/flashcards/presentation/widgets/process_text_flashcard_sheet.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/home/presentation/screens/global_search_screen.dart';
 import '../../features/notes/data/notes_repository.dart';
@@ -26,6 +30,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/cosmic_background.dart';
 import '../widgets/cosmic_motion.dart';
+import '../widgets/cosmic_snackbar.dart';
 import 'quick_actions_sheet.dart';
 
 class AppShell extends StatefulWidget {
@@ -58,6 +63,8 @@ class _AppShellState extends State<AppShell>
   late int _previousIndex = widget.initialIndex;
   int _slideDirection = 1;
   bool _isQuickActionsOpen = false;
+  bool _isProcessTextSheetOpen = false;
+  StreamSubscription<String>? _processTextSubscription;
   int _notesCount = 0;
   int _decksCount = 0;
   int _learnedCount = 0;
@@ -108,6 +115,14 @@ class _AppShellState extends State<AppShell>
       parent: _tabController,
       curve: Curves.easeOutCubic,
     );
+    _processTextSubscription = ProcessTextCaptureService
+        .instance
+        .onTextReceived
+        .listen(_handleIncomingProcessText);
+    ProcessTextCaptureService.instance.initialize();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkInitialProcessText();
+    });
   }
 
   @override
@@ -127,6 +142,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    _processTextSubscription?.cancel();
     PomodoroTimerController.instance.removeListener(
       _handleTimerControllerChanged,
     );
@@ -177,6 +193,82 @@ class _AppShellState extends State<AppShell>
     );
     if (mounted) {
       _loadDashboardData();
+    }
+  }
+
+  Future<void> _checkInitialProcessText() async {
+    final String? initialText = await ProcessTextCaptureService.instance
+        .consumeInitialText();
+    if (!mounted || initialText == null) return;
+    await _handleIncomingProcessText(initialText);
+  }
+
+  Future<void> _handleIncomingProcessText(String capturedText) async {
+    if (!mounted || _isProcessTextSheetOpen) return;
+    final String trimmed = capturedText.trim();
+    if (trimmed.isEmpty) return;
+
+    final DeckLibraryScreenState? deckState = _deckLibraryKey.currentState;
+    final StudyRepository repository = _resolveStudyRepository();
+    final String subjectId =
+        widget.studySubjectId ?? deckState?.subjectId ?? 'mock-subject';
+
+    _isProcessTextSheetOpen = true;
+    ProcessTextCaptureResult? result;
+    try {
+      result = await showProcessTextFlashcardSheet(
+        context,
+        capturedText: trimmed,
+        repository: repository,
+        subjectId: subjectId,
+        generatorService: widget.flashcardGeneratorService,
+      );
+    } finally {
+      _isProcessTextSheetOpen = false;
+    }
+
+    if (!mounted || result == null) return;
+
+    switch (result) {
+      case ProcessTextSavedSingleCardResult(
+        :final String deckTitle,
+        :final bool createdNewDeck,
+      ):
+        showCosmicSnackBar(
+          context,
+          createdNewDeck
+              ? 'Created "$deckTitle" and saved flashcard!'
+              : 'Saved flashcard to "$deckTitle"!',
+        );
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      case ProcessTextGenerateAiCardsResult(
+        :final NoteItem sourceNote,
+        :final List<GeneratedFlashcardDraft> drafts,
+      ):
+        final int? savedCount = await Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => ReviewGeneratedCardsScreen(
+              sourceNoteTitle: sourceNote.title,
+              initialDrafts: drafts,
+              repository: repository,
+              subjectId: subjectId,
+            ),
+          ),
+        );
+        if (!mounted || savedCount == null) return;
+        _selectTab(2);
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      case ProcessTextStudyWithAiResult(:final NoteItem sourceNote):
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AiStudyScreen(
+              note: sourceNote,
+              service: widget.aiStudyService ?? const LocalAiStudyService(),
+            ),
+          ),
+        );
     }
   }
 
