@@ -12,6 +12,7 @@ import '../../data/services/study_reminder_service.dart';
 import '../../domain/models/study_goal.dart';
 import '../../domain/models/study_streak.dart';
 import '../../domain/repositories/study_repository.dart';
+import '../../domain/services/pomodoro_timer_controller.dart';
 import 'study_calendar_screen.dart';
 import 'study_groups_screen.dart';
 import 'study_insights_screen.dart';
@@ -30,13 +31,9 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
   static const List<int> _focusPresets = <int>[25, 50];
   static const List<int> _breakPresets = <int>[5, 10];
 
-  Timer? _ticker;
-  DateTime? _deadline;
-  int _focusMinutes = 25;
-  int _breakMinutes = 5;
-  int _remainingSeconds = 25 * 60;
-  bool _running = false;
-  bool _isBreak = false;
+  final PomodoroTimerController _timer = PomodoroTimerController.instance;
+  late int _lastObservedCompletionVersion;
+
   bool _loading = true;
   StudyStreak _streak = const StudyStreak(
     currentDays: 0,
@@ -50,24 +47,58 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _timer.attachRepository(widget.repository);
+    _lastObservedCompletionVersion = _timer.completionVersion;
+    _timer.addListener(_onTimerChanged);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant StudyToolsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _timer.attachRepository(widget.repository);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _ticker?.cancel();
+    _timer.removeListener(_onTimerChanged);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _running) {
-      _tick();
-      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    } else if (state == AppLifecycleState.paused) {
-      _ticker?.cancel();
-      _ticker = null;
+    _timer.handleAppLifecycleState(state);
+  }
+
+  void _onTimerChanged() {
+    if (!mounted) return;
+    if (_timer.completionVersion != _lastObservedCompletionVersion) {
+      _lastObservedCompletionVersion = _timer.completionVersion;
+      final bool wasFocus = _timer.lastCompletedWasFocus ?? true;
+      if (wasFocus) {
+        unawaited(_refreshStreak());
+      }
+      showCosmicSnackBar(
+        context,
+        wasFocus
+            ? 'Focus complete. Your study time and streak were saved.'
+            : 'Break complete. Ready for another focus session?',
+      );
+    }
+    setState(() {});
+  }
+
+  Future<void> _refreshStreak() async {
+    try {
+      final StudyStreak updated = await widget.repository.fetchStudyStreak();
+      if (mounted) {
+        setState(() => _streak = updated);
+      }
+    } catch (_) {
+      // Keep current streak displayed if refresh fails.
     }
   }
 
@@ -288,14 +319,18 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text(
-                label,
-                style: AppTypography.body().copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body().copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 disabled ? 'Off' : '$current / $target $unit',
                 style: AppTypography.label(color: AppColors.mutedPlum),
@@ -318,89 +353,16 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
   }
 
   void _setPresets({int? focus, int? rest}) {
-    if (_running) return;
-    setState(() {
-      if (focus != null) _focusMinutes = focus;
-      if (rest != null) _breakMinutes = rest;
-      _remainingSeconds = (_isBreak ? _breakMinutes : _focusMinutes) * 60;
-    });
+    _timer.setPresets(focusMinutes: focus, breakMinutes: rest);
   }
 
-  void _start() {
-    if (_remainingSeconds <= 0) {
-      _remainingSeconds = (_isBreak ? _breakMinutes : _focusMinutes) * 60;
-    }
-    setState(() {
-      _running = true;
-      _deadline = DateTime.now().add(Duration(seconds: _remainingSeconds));
-    });
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-  }
-
-  void _pause() {
-    _tick();
-    _ticker?.cancel();
-    _ticker = null;
-    if (mounted) {
-      setState(() {
-        _running = false;
-        _deadline = null;
-      });
-    }
+  void _toggleTimer() {
+    _timer.attachRepository(widget.repository);
+    _timer.togglePauseResume();
   }
 
   void _reset() {
-    _ticker?.cancel();
-    _ticker = null;
-    setState(() {
-      _running = false;
-      _deadline = null;
-      _isBreak = false;
-      _remainingSeconds = _focusMinutes * 60;
-    });
-  }
-
-  void _tick() {
-    final DateTime? deadline = _deadline;
-    if (!_running || deadline == null) return;
-    final int remaining = deadline.difference(DateTime.now()).inSeconds;
-    if (remaining <= 0) {
-      _ticker?.cancel();
-      _ticker = null;
-      _running = false;
-      _deadline = null;
-      unawaited(_finishPhase());
-      return;
-    }
-    if (mounted) setState(() => _remainingSeconds = remaining);
-  }
-
-  Future<void> _finishPhase() async {
-    final bool wasFocus = !_isBreak;
-    if (wasFocus) {
-      try {
-        await widget.repository.recordFocusSession(
-          focusMinutes: _focusMinutes,
-        );
-        _streak = await widget.repository.fetchStudyStreak();
-      } catch (_) {
-        // Timer still completes if cloud activity logging is unavailable.
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _running = false;
-      _deadline = null;
-      _isBreak = wasFocus;
-      _remainingSeconds = (wasFocus ? _breakMinutes : _focusMinutes) * 60;
-    });
-    showCosmicSnackBar(
-      context,
-      wasFocus
-          ? 'Focus complete. Your study time and streak were saved.'
-          : 'Break complete. Ready for another focus session?',
-    );
+    _timer.reset();
   }
 
   Future<void> _toggleReminder() async {
@@ -430,21 +392,12 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
     }
   }
 
-  String get _clock {
-    final int minutes = _remainingSeconds ~/ 60;
-    final int seconds = _remainingSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  double get _timerProgress {
-    final int totalSeconds = (_isBreak ? _breakMinutes : _focusMinutes) * 60;
-    if (totalSeconds <= 0) return 0.0;
-    return (_remainingSeconds / totalSeconds).clamp(0.0, 1.0);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final Color timerAccent = _isBreak
+    final bool isBreak = _timer.isBreak;
+    final bool isRunning = _timer.isRunning;
+    final bool isPaused = _timer.isPaused;
+    final Color timerAccent = isBreak
         ? AppColors.brightAqua
         : AppColors.cosmicViolet;
     return CosmicBackground(
@@ -740,12 +693,12 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                     CosmicEntrance(
                       index: 5,
                       child: _sectionCard(
-                        title: _isBreak ? 'Break timer' : 'Pomodoro focus',
-                        icon: _isBreak
+                        title: isBreak ? 'Break timer' : 'Pomodoro focus',
+                        icon: isBreak
                             ? Icons.coffee_rounded
                             : Icons.timer_rounded,
                         iconColor: timerAccent,
-                        iconBg: _isBreak
+                        iconBg: isBreak
                             ? const Color(0xFFE0FAFE)
                             : AppColors.softLavender,
                         showBackPlate: true,
@@ -756,9 +709,9 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                               height: 196,
                               child: CustomPaint(
                                 painter: _PomodoroRingPainter(
-                                  progress: _timerProgress,
+                                  progress: _timer.progress,
                                   accentColor: timerAccent,
-                                  isBreak: _isBreak,
+                                  isBreak: isBreak,
                                 ),
                                 child: Center(
                                   child: Column(
@@ -770,7 +723,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                                           vertical: 3,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: _isBreak
+                                          color: isBreak
                                               ? const Color(0xFFE0FAFE)
                                               : AppColors.warmCream,
                                           borderRadius: BorderRadius.circular(
@@ -778,9 +731,9 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                                           ),
                                         ),
                                         child: Text(
-                                          _isBreak ? 'Break' : 'Focus',
+                                          isBreak ? 'Break' : 'Focus',
                                           style: AppTypography.caption(
-                                            color: _isBreak
+                                            color: isBreak
                                                 ? const Color(0xFF0E7490)
                                                 : AppColors.warmCreamForeground,
                                           ).copyWith(
@@ -790,7 +743,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
-                                        _clock,
+                                        _timer.formattedTime,
                                         style: AppTypography.statNumber(
                                           color: AppColors.deepPlum,
                                           fontSize: 44,
@@ -807,7 +760,8 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                               spacing: 8,
                               runSpacing: 6,
                               children: _focusPresets.map((int value) {
-                                final bool selected = _focusMinutes == value;
+                                final bool selected =
+                                    _timer.selectedFocusMinutes == value;
                                 return ChoiceChip(
                                   label: Text('Focus $value min'),
                                   selected: selected,
@@ -817,7 +771,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                                         ? Colors.white
                                         : AppColors.deepPlum,
                                   ).copyWith(fontWeight: FontWeight.w700),
-                                  onSelected: _running
+                                  onSelected: isRunning
                                       ? null
                                       : (_) => _setPresets(focus: value),
                                 );
@@ -829,7 +783,8 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                               spacing: 8,
                               runSpacing: 6,
                               children: _breakPresets.map((int value) {
-                                final bool selected = _breakMinutes == value;
+                                final bool selected =
+                                    _timer.selectedBreakMinutes == value;
                                 return ChoiceChip(
                                   label: Text('Break $value min'),
                                   selected: selected,
@@ -839,7 +794,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                                         ? Colors.white
                                         : AppColors.deepPlum,
                                   ).copyWith(fontWeight: FontWeight.w700),
-                                  onSelected: _running
+                                  onSelected: isRunning
                                       ? null
                                       : (_) => _setPresets(rest: value),
                                 );
@@ -850,23 +805,33 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                               children: <Widget>[
                                 Expanded(
                                   child: FilledButton.icon(
-                                    onPressed: _running ? _pause : _start,
+                                    key: const ValueKey(
+                                      'study_tools_primary_timer_button',
+                                    ),
+                                    onPressed: _toggleTimer,
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: _isBreak
+                                      backgroundColor: isBreak
                                           ? const Color(0xFF0891B2)
                                           : AppColors.cosmicViolet,
                                       foregroundColor: Colors.white,
                                     ),
                                     icon: Icon(
-                                      _running
+                                      isRunning
                                           ? Icons.pause_rounded
                                           : Icons.play_arrow_rounded,
                                     ),
-                                    label: Text(_running ? 'Pause' : 'Start'),
+                                    label: Text(
+                                      isRunning
+                                          ? 'Pause'
+                                          : (isPaused ? 'Resume' : 'Start'),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'study_tools_reset_timer_button',
+                                  ),
                                   onPressed: _reset,
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.deepPlum,
@@ -882,7 +847,7 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              _isBreak
+                              isBreak
                                   ? 'Choose a break, then start when you are ready.'
                                   : 'Completed focus blocks add minutes to your study history.',
                               textAlign: TextAlign.center,

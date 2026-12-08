@@ -15,6 +15,7 @@ enum QuickActionType {
   newNote,
   newDeck,
   newSubject,
+  focusTimer,
 }
 
 /// Outcome returned when [QuickActionsSheet] completes an action.
@@ -418,6 +419,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
       QuickActionType.newNote => -8.0 / 360.0,
       QuickActionType.newDeck => 0.0,
       QuickActionType.newSubject => 8.0 / 360.0,
+      QuickActionType.focusTimer => 0.0,
       null => 0.0,
     };
   }
@@ -578,6 +580,17 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        _FocusTimerShortcutTile(
+                          key: const ValueKey('quick_action_focus_timer'),
+                          onHighlightChanged: (bool pressed) =>
+                              _onTileHighlightChanged(
+                                QuickActionType.focusTimer,
+                                pressed,
+                              ),
+                          onTap: () =>
+                              _select(context, QuickActionType.focusTimer),
                         ),
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
@@ -1309,6 +1322,111 @@ class _ShortcutCardState extends State<_ShortcutCard> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusTimerShortcutTile extends StatefulWidget {
+  const _FocusTimerShortcutTile({
+    super.key,
+    required this.onTap,
+    this.onHighlightChanged,
+  });
+
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHighlightChanged;
+
+  @override
+  State<_FocusTimerShortcutTile> createState() =>
+      _FocusTimerShortcutTileState();
+}
+
+class _FocusTimerShortcutTileState extends State<_FocusTimerShortcutTile> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed != pressed) {
+      setState(() => _isPressed = pressed);
+    }
+    widget.onHighlightChanged?.call(pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(AppSpacing.radiusInput);
+
+    return AnimatedScale(
+      scale: _isPressed ? 0.98 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: AppColors.softLavender,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(color: AppColors.lavenderBorder, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: _setPressed,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: AppColors.warmCream,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.timer_rounded,
+                    color: AppColors.warmGold,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'Focus Timer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.deepPlum,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'Pomodoro sessions & study streaks',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.mutedPlum,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.primaryPurple,
+                  size: 20,
                 ),
               ],
             ),

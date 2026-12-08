@@ -322,6 +322,18 @@ class MockStudyStore {
                 }),
       );
 
+  List<Map<String, Object?>> studyActivities(String userId) =>
+      _studyDays.entries
+          .where((entry) => entry.key.$1 == userId)
+          .map(
+            (entry) => <String, Object?>{
+              'dayKey': entry.key.$2,
+              'cardsReviewed': entry.value['cardsReviewed'] ?? 0,
+              'focusMinutes': entry.value['focusMinutes'] ?? 0,
+            },
+          )
+          .toList(growable: false);
+
   StudyGoal studyGoal(String userId) =>
       _studyGoals[userId] ?? StudyGoal.defaults;
 

@@ -230,8 +230,18 @@ class MockStudyRepository implements StudyRepository {
           progress.where((StudyProgress item) =>
               item.lastResult == StudyResult.gotIt).length;
     }
+    final List<StudyDayInsight> recentActivity = _store
+        .studyActivities(userId)
+        .map(
+          (Map<String, Object?> row) => StudyDayInsight(
+            dayKey: row['dayKey'] as String,
+            cardsReviewed: row['cardsReviewed'] as int,
+            focusMinutes: row['focusMinutes'] as int,
+          ),
+        )
+        .toList(growable: false);
     return StudyInsights(
-      recentActivity: const <StudyDayInsight>[],
+      recentActivity: recentActivity,
       subjects: totals.entries.map((MapEntry<String, Map<String, int>> entry) =>
           SubjectStudyInsight(
             subjectName: entry.key,

@@ -11,9 +11,11 @@ import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../data/repositories/mock_study_repository.dart';
 import '../../domain/models/deck.dart';
 import '../../domain/repositories/study_repository.dart';
+import '../../domain/services/pomodoro_timer_controller.dart';
 import 'create_deck_screen.dart';
 import 'deck_details_screen.dart';
 import 'csv_flashcard_import_screen.dart';
+import 'study_tools_screen.dart';
 
 enum _DecksView { active, archived, trash }
 
@@ -23,18 +25,23 @@ class DeckLibraryScreen extends StatefulWidget {
   final StudyRepository? repository;
   final String? subjectId;
   final Widget Function(BuildContext, Deck)? detailsBuilder;
+  final VoidCallback? onOpenStudyTools;
   final bool showBackground;
 
-  const DeckLibraryScreen({super.key, this.showBackground = true})
-    : repository = null,
-      subjectId = null,
-      detailsBuilder = null;
+  const DeckLibraryScreen({
+    super.key,
+    this.onOpenStudyTools,
+    this.showBackground = true,
+  }) : repository = null,
+       subjectId = null,
+       detailsBuilder = null;
 
   const DeckLibraryScreen.withRepository({
     super.key,
     required StudyRepository this.repository,
     required String this.subjectId,
     this.detailsBuilder,
+    this.onOpenStudyTools,
     this.showBackground = true,
   });
 
@@ -466,6 +473,19 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
     });
   }
 
+  Future<void> _openStudyTools() async {
+    if (widget.onOpenStudyTools != null) {
+      widget.onOpenStudyTools!();
+      return;
+    }
+    PomodoroTimerController.instance.attachRepository(_repository);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StudyToolsScreen(repository: _repository),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget scaffold = Scaffold(
@@ -491,7 +511,7 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
               children: <Widget>[
-                const _StudyHeader(),
+                _StudyHeader(onOpenStudyTools: _openStudyTools),
                 const SizedBox(height: 16),
                 ..._buildBodySections(),
               ],
@@ -1150,23 +1170,73 @@ class DeckLibraryScreenState extends State<DeckLibraryScreen> {
 }
 
 class _StudyHeader extends StatelessWidget {
-  const _StudyHeader();
+  const _StudyHeader({required this.onOpenStudyTools});
+
+  final VoidCallback onOpenStudyTools;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        const Expanded(
-          child: Text(
-            "Let's go\nStudy!",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 30,
-              fontWeight: FontWeight.w800,
-              height: 1.15,
-              letterSpacing: -0.4,
-            ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                "Let's go\nStudy!",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Material(
+                color: AppColors.warmCream,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('study_pomodoro_streaks_chip'),
+                  onTap: onOpenStudyTools,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.timer_rounded,
+                          color: AppColors.warmGold,
+                          size: 16,
+                        ),
+                        SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Pomodoro & Streaks',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.warmCreamForeground,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 2),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.warmCreamForeground,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(width: 8),

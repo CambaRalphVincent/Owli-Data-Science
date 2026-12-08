@@ -5,7 +5,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
+import '../../../flashcards/domain/services/pomodoro_timer_controller.dart';
 
 /// Preview model for a recent note shown in Home's "Jump back in" section.
 class HomeRecentNote {
@@ -31,6 +33,7 @@ class HomeScreen extends StatefulWidget {
     this.onResumeStudy,
     this.onViewAllNotes,
     this.onSearch,
+    this.onOpenStudyTools,
     this.displayName,
     this.activeDeckTitle,
     this.activeDeckCardCount = 12,
@@ -39,12 +42,17 @@ class HomeScreen extends StatefulWidget {
     this.decksCount = 4,
     this.learnedCount = 28,
     this.totalCardsCount = 40,
+    this.streakDays = 0,
+    this.todayFocusMinutes = 0,
+    this.weeklyFocusMinutes = 0,
+    this.weeklyFocusGoalMinutes = 120,
     this.showBackground = true,
   });
 
   final VoidCallback? onResumeStudy;
   final VoidCallback? onViewAllNotes;
   final VoidCallback? onSearch;
+  final VoidCallback? onOpenStudyTools;
   final String? displayName;
   final String? activeDeckTitle;
   final int activeDeckCardCount;
@@ -53,6 +61,10 @@ class HomeScreen extends StatefulWidget {
   final int decksCount;
   final int learnedCount;
   final int totalCardsCount;
+  final int streakDays;
+  final int todayFocusMinutes;
+  final int weeklyFocusMinutes;
+  final int weeklyFocusGoalMinutes;
   final bool showBackground;
 
   @override
@@ -127,11 +139,27 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
             children: <Widget>[
-                _HomeHeader(userName: userName, onSearch: widget.onSearch),
-                const SizedBox(height: 18),
+                _HomeHeader(
+                  userName: userName,
+                  streakDays: widget.streakDays,
+                  onSearch: widget.onSearch,
+                  onOpenStudyTools: widget.onOpenStudyTools,
+                ),
+                const SizedBox(height: 14),
 
                 CosmicEntrance(
                   index: 0,
+                  child: _FocusAndStreaksCard(
+                    todayFocusMinutes: widget.todayFocusMinutes,
+                    weeklyFocusMinutes: widget.weeklyFocusMinutes,
+                    weeklyFocusGoalMinutes: widget.weeklyFocusGoalMinutes,
+                    onOpenStudyTools: widget.onOpenStudyTools,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                CosmicEntrance(
+                  index: 1,
                   child: CosmicCard(
                     showBackPlate: true,
                     enableShimmer: true,
@@ -390,13 +418,24 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.userName, this.onSearch});
+  const _HomeHeader({
+    required this.userName,
+    required this.streakDays,
+    this.onSearch,
+    this.onOpenStudyTools,
+  });
 
   final String userName;
+  final int streakDays;
   final VoidCallback? onSearch;
+  final VoidCallback? onOpenStudyTools;
 
   @override
   Widget build(BuildContext context) {
+    final String streakLabel = streakDays > 0
+        ? '🔥 ${streakDays}d streak'
+        : '🔥 Start streak';
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
@@ -424,6 +463,22 @@ class _HomeHeader extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                   height: 1.15,
                   letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                button: true,
+                label: 'Open Pomodoro and study streaks',
+                child: GestureDetector(
+                  key: const ValueKey('home_streak_pill'),
+                  onTap: onOpenStudyTools,
+                  child: FloatingTagPill(
+                    label: streakLabel,
+                    dotColor: AppColors.warmGold,
+                    backgroundColor: AppColors.warmCream,
+                    textColor: AppColors.warmCreamForeground,
+                    tiltDegrees: -1.5,
+                  ),
                 ),
               ),
             ],
@@ -466,6 +521,231 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FocusAndStreaksCard extends StatelessWidget {
+  const _FocusAndStreaksCard({
+    required this.todayFocusMinutes,
+    required this.weeklyFocusMinutes,
+    required this.weeklyFocusGoalMinutes,
+    this.onOpenStudyTools,
+  });
+
+  final int todayFocusMinutes;
+  final int weeklyFocusMinutes;
+  final int weeklyFocusGoalMinutes;
+  final VoidCallback? onOpenStudyTools;
+
+  @override
+  Widget build(BuildContext context) {
+    final PomodoroTimerController controller = PomodoroTimerController.instance;
+
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, Widget? _) {
+        final bool isActive = controller.isActive;
+        final bool isRunning = controller.isRunning;
+        final bool isBreak = controller.isBreak;
+        final double goalProgress = weeklyFocusGoalMinutes > 0
+            ? (weeklyFocusMinutes / weeklyFocusGoalMinutes).clamp(0.0, 1.0)
+            : 0.0;
+        final Color phaseAccent = isBreak
+            ? const Color(0xFF0891B2)
+            : AppColors.primaryPurple;
+
+        return CosmicCard(
+          key: const ValueKey('home_focus_card'),
+          showBackPlate: false,
+          borderRadius: 24,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: isBreak
+                          ? const Color(0xFFE0FAFE)
+                          : AppColors.warmCream,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      isBreak ? Icons.coffee_rounded : Icons.timer_rounded,
+                      color: isBreak
+                          ? const Color(0xFF0891B2)
+                          : AppColors.warmGold,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Focus & Streaks',
+                          style: AppTypography.cardTitle().copyWith(
+                            fontSize: 15.5,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '$todayFocusMinutes min today',
+                          style: AppTypography.caption(
+                            color: AppColors.mutedPlum,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isActive)
+                    Container(
+                      key: const ValueKey('home_focus_live_countdown'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isBreak
+                            ? const Color(0xFFE0FAFE)
+                            : AppColors.softLavender,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: isRunning
+                                  ? phaseAccent
+                                  : AppColors.warmGold,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            controller.formattedTime,
+                            style: TextStyle(
+                              color: phaseAccent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Text(
+                      weeklyFocusGoalMinutes > 0
+                          ? '$weeklyFocusMinutes / $weeklyFocusGoalMinutes min wk'
+                          : '$weeklyFocusMinutes min wk',
+                      style: AppTypography.caption(
+                        color: AppColors.primaryPurple,
+                      ).copyWith(fontWeight: FontWeight.w700),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('home_focus_goal_progress'),
+                  value: goalProgress,
+                  minHeight: 7,
+                  backgroundColor: AppColors.softLavender,
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.brightAqua,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (!isActive)
+                FilledButton.icon(
+                  key: const ValueKey('home_start_focus_button'),
+                  onPressed: () => controller.start(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primaryPurple,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: const StadiumBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: Text(
+                    'Start ${controller.selectedFocusMinutes}m Focus',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              else
+                Row(
+                  children: <Widget>[
+                    OutlinedButton.icon(
+                      key: const ValueKey('home_focus_toggle_button'),
+                      onPressed: controller.togglePauseResume,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.deepPlum,
+                        backgroundColor: AppColors.softLavender,
+                        side: const BorderSide(color: AppColors.lavenderBorder),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: const StadiumBorder(),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(
+                        isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        isRunning ? 'Pause' : 'Resume',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('home_open_timer_button'),
+                        onPressed: onOpenStudyTools,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: phaseAccent,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: const StadiumBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                        label: const Text(
+                          'Open Timer',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
