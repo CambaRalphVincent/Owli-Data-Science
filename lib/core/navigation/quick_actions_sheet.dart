@@ -40,6 +40,13 @@ class GeneratedFlashcardsResult extends QuickActionsSheetResult {
   final List<GeneratedFlashcardDraft> drafts;
 }
 
+/// Returned when the user opens AI summary, quiz, or reviewer tools for a note.
+class AiStudyRequestedResult extends QuickActionsSheetResult {
+  const AiStudyRequestedResult(this.sourceNote);
+
+  final NoteItem sourceNote;
+}
+
 /// Presents [QuickActionsSheet] over a dimmed cosmic scrim and resolves to a
 /// [QuickActionsSheetResult], or `null` if dismissed.
 Future<QuickActionsSheetResult?> showQuickActionsSheet(
@@ -370,6 +377,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
     try {
       final List<GeneratedFlashcardDraft> drafts = await _generatorService
           .generateFromNote(
+            noteId: note.id,
             noteTitle: note.title,
             noteBody: note.body,
           );
@@ -398,8 +406,9 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
       _flareController.reverse();
       setState(() {
         _isGenerating = false;
-        _generationError =
-            'Owli could not generate flashcards right now. Please try again.';
+        _generationError = error is FlashcardGenerationException
+            ? error.message
+            : 'Owli could not generate flashcards right now. Please try again.';
       });
     }
   }
@@ -787,6 +796,22 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                     ),
                                   ],
                                 ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          key: const ValueKey('ai_study_tools_button'),
+                          onPressed: _selectedNote == null || _isGenerating
+                              ? null
+                              : () => Navigator.of(context).pop(
+                                  AiStudyRequestedResult(_selectedNote!),
+                                ),
+                          icon: const Icon(Icons.psychology_alt_outlined),
+                          label: const Text('Summary, Quiz & Reviewer'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryPurple,
+                            minimumSize: const Size(double.infinity, 50),
+                            shape: const StadiumBorder(),
+                          ),
                         ),
                       ],
                     ),

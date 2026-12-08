@@ -5,11 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
-/// Straight (`0°`) white rounded (`28.0`) card with the signature layered
-/// soft-lavender back-plate peeking cleanly behind it, a subtle tactile
-/// `100ms` press-down scale (`1.0 -> 0.97`) when [onTap] is provided, and an
-/// optional finite `1100ms` holographic specular sheen on mount
-/// ([enableShimmer]).
+
 class CosmicCard extends StatefulWidget {
   const CosmicCard({
     super.key,
@@ -33,8 +29,7 @@ class CosmicCard extends StatefulWidget {
   final double borderRadius;
   final bool showBackPlate;
 
-  /// When `true`, sweeps a single finite `1100ms` diagonal specular light
-  /// sheen across the card surface on mount.
+
   final bool enableShimmer;
 
   @override
@@ -72,7 +67,10 @@ class _CosmicCardState extends State<CosmicCard> {
         borderRadius: radius,
         child: Padding(
           padding: widget.padding,
-          child: widget.child,
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(color: AppColors.deepPlum),
+            child: widget.child,
+          ),
         ),
       ),
     );

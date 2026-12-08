@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:owli/features/auth/data/auth_providers.dart';
 import 'package:owli/features/auth/presentation/login_screen.dart';
 import 'package:owli/features/auth/presentation/signup_screen.dart';
+import 'package:owli/features/auth/presentation/email_verification_screen.dart';
 
 import '../navigation/authenticated_app_shell.dart';
 
@@ -53,7 +54,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         return onAuthPage ? null : '/login';
       }
 
-      if (onAuthPage) {
+      if (!user.emailVerified) {
+        return location == '/verify-email' ? null : '/verify-email';
+      }
+
+      if (onAuthPage || location == '/verify-email') {
         return '/home';
       }
 
@@ -72,6 +77,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
+        path: '/verify-email',
+        builder: (_, _) => const EmailVerificationScreen(),
+      ),
+
+      GoRoute(
         path: '/home',
 
         pageBuilder: (context, state) {
@@ -81,6 +91,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             return MaterialPage<void>(
               key: state.pageKey,
               child: const LoginScreen(),
+            );
+          }
+          if (!user.emailVerified) {
+            return MaterialPage<void>(
+              key: state.pageKey,
+              child: const EmailVerificationScreen(),
             );
           }
 

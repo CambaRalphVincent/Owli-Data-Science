@@ -1,4 +1,6 @@
-﻿import 'package:firebase_auth/firebase_auth.dart';
+﻿import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,10 +45,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _saveChanges() async {
+  bool get _hasUnsavedChanges =>
+      _usernameController.text.trim() != widget.initialUsername.trim();
+
+  Future<void> _requestClose() async {
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final CosmicUnsavedChangesChoice? choice =
+        await showCosmicUnsavedChangesDialog(context);
+    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
+      return;
+    }
+    if (choice == CosmicUnsavedChangesChoice.discard) {
+      Navigator.of(context).pop();
+    } else {
+      await _saveChanges(confirmEdit: false);
+    }
+  }
+
+  Future<void> _saveChanges({bool confirmEdit = true}) async {
     if (_saving || !_formKey.currentState!.validate()) return;
 
     final String trimmed = _usernameController.text.trim();
+    if (confirmEdit && _hasUnsavedChanges) {
+      final bool? confirmed = await showCosmicConfirmDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Update your profile name?',
+        confirmLabel: 'Save Changes',
+        isDestructive: false,
+      );
+      if (!mounted || confirmed != true) return;
+    }
     setState(() {
       _saving = true;
       _errorMessage = null;
@@ -76,8 +108,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CosmicBackground(
-      child: Scaffold(
+    return PopScope<String>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, String? result) {
+        if (!didPop) unawaited(_requestClose());
+      },
+      child: CosmicBackground(
+        child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: SingleChildScrollView(
@@ -93,7 +130,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     elevation: 0,
                     child: InkWell(
                       key: const ValueKey('edit_profile_back_button'),
-                      onTap: _saving ? null : () => Navigator.of(context).pop(),
+                      onTap: _saving ? null : _requestClose,
                       customBorder: const CircleBorder(),
                       child: const SizedBox(
                         width: 44,
@@ -214,7 +251,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 const SizedBox(height: 28),
                 ElevatedButton(
                   key: const ValueKey('edit_profile_save_button'),
-                  onPressed: _saving ? null : _saveChanges,
+                  onPressed: _saving ? null : () => _saveChanges(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.cardSurface,
                     foregroundColor: AppColors.deepPlum,
@@ -242,7 +279,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton(
                   key: const ValueKey('edit_profile_cancel_button'),
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : _requestClose,
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white.withValues(alpha: 0.14),
                     foregroundColor: Colors.white,
@@ -266,6 +303,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

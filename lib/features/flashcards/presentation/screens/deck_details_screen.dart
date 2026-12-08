@@ -9,10 +9,12 @@ import '../../domain/models/deck.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/study_progress.dart';
 import '../../domain/repositories/study_repository.dart';
+import '../../domain/services/spaced_repetition_scheduler.dart';
 import '../../domain/services/study_session_controller.dart';
 import 'create_deck_screen.dart';
 import 'create_flashcard_screen.dart';
 import 'study_session_screen.dart';
+import 'study_tools_screen.dart';
 
 /// Cosmic Purple Deck Details / Flashcards screen.
 class DeckDetailsScreen extends StatefulWidget {
@@ -36,12 +38,16 @@ class DeckDetailsScreen extends StatefulWidget {
   State<DeckDetailsScreen> createState() => _DeckDetailsScreenState();
 }
 
+enum _CardStatusFilter { all, newCards, learning, due, mastered }
+
 class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
   late final StudyRepository _repository;
   late Deck deck;
 
   List<Flashcard> flashcards = const <Flashcard>[];
   List<StudyProgress> _progress = const <StudyProgress>[];
+  String _cardSearch = '';
+  _CardStatusFilter _cardStatusFilter = _CardStatusFilter.all;
 
   bool _loading = false;
   bool _busy = false;
@@ -49,7 +55,8 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
   bool get _disabled => _loading || _busy || _loadFailed;
 
-  bool get _mutationsDisabled => _disabled || deck.isDeleting;
+  bool get _mutationsDisabled =>
+      _disabled || deck.isDeleting || deck.isArchived || deck.isInTrash;
 
   // Matches the current Firebase transaction limit.
   static const int _sessionLimit = 10;
@@ -259,7 +266,40 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
   });
 
   Future<void> _startStudy() => _runAction(() async {
-    await _openStudySession(flashcards);
+    final List<Flashcard> queue = SpacedRepetitionScheduler.orderForStudy(
+      cards: flashcards,
+      progress: _progress,
+    );
+    await _openStudySession(queue);
+  });
+
+  Future<void> _reviewDueCards() => _runAction(() async {
+    final DateTime now = DateTime.now().toUtc();
+    final Map<String, StudyProgress> progressByCard =
+        <String, StudyProgress>{
+          for (final StudyProgress item in _progress) item.cardId: item,
+        };
+    final List<Flashcard> dueCards = flashcards
+        .where(
+          (Flashcard card) => SpacedRepetitionScheduler.isDue(
+            progressByCard[card.id],
+            now,
+          ),
+        )
+        .toList(growable: false);
+    final List<Flashcard> orderedDueCards =
+        SpacedRepetitionScheduler.orderForStudy(
+          cards: dueCards,
+          progress: _progress,
+          now: now,
+        );
+
+    if (orderedDueCards.isEmpty) {
+      _notify('No cards are due right now.');
+      return;
+    }
+
+    await _openStudySession(orderedDueCards);
   });
 
   Future<void> _reviewStillLearning() => _runAction(() async {
@@ -353,6 +393,72 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
       .length;
 
   int get _notReviewed => flashcards.length - _progress.length;
+
+  int get _dueNow {
+    final DateTime now = DateTime.now().toUtc();
+    final Map<String, StudyProgress> progressByCard =
+        <String, StudyProgress>{
+          for (final StudyProgress item in _progress) item.cardId: item,
+        };
+    return flashcards
+        .where(
+          (Flashcard card) => SpacedRepetitionScheduler.isDue(
+            progressByCard[card.id],
+            now,
+          ),
+        )
+        .length;
+  }
+
+  List<Flashcard> get _visibleCards {
+    final String query = _cardSearch.trim().toLowerCase();
+    final DateTime now = DateTime.now().toUtc();
+    return flashcards.where((Flashcard card) {
+      final bool matchesText =
+          query.isEmpty ||
+          card.front.toLowerCase().contains(query) ||
+          card.back.toLowerCase().contains(query);
+      if (!matchesText) return false;
+
+      final StudyProgress? progress = _progressForCard(card.id);
+      final bool isDue = SpacedRepetitionScheduler.isDue(progress, now);
+      switch (_cardStatusFilter) {
+        case _CardStatusFilter.all:
+          return true;
+        case _CardStatusFilter.newCards:
+          return progress == null;
+        case _CardStatusFilter.learning:
+          return progress != null && progress.repetitionCount < 2 && !isDue;
+        case _CardStatusFilter.due:
+          return progress != null && isDue;
+        case _CardStatusFilter.mastered:
+          return progress != null && progress.intervalDays >= 21 && !isDue;
+      }
+    }).toList(growable: false);
+  }
+
+  StudyProgress? _progressForCard(String cardId) {
+    for (final StudyProgress item in _progress) {
+      if (item.cardId == cardId) return item;
+    }
+    return null;
+  }
+
+  String _scheduleLabel(Flashcard card) {
+    final StudyProgress? progress = _progressForCard(card.id);
+    if (progress == null) return 'New · due now';
+    final DateTime? nextReviewAt = progress.nextReviewAt;
+    if (nextReviewAt == null ||
+        !nextReviewAt.isAfter(DateTime.now().toUtc())) {
+      return 'Due now';
+    }
+    final int days = nextReviewAt.difference(DateTime.now().toUtc()).inDays;
+    final String due = 'Due in ${days < 1 ? 1 : days} '
+        '${days == 1 ? 'day' : 'days'}';
+    if (progress.repetitionCount < 2) return 'Learning · $due';
+    if (progress.intervalDays >= 21) return 'Mastered · $due';
+    return 'Review · $due';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -666,6 +772,52 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
 
           const SizedBox(height: 14),
 
+          if (flashcards.isNotEmpty) ...<Widget>[
+            TextField(
+              key: const ValueKey('card_search_field'),
+              onChanged: (String value) =>
+                  setState(() => _cardSearch = value),
+              style: const TextStyle(color: AppColors.deepPlum),
+              decoration: InputDecoration(
+                hintText: 'Search questions and answers',
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: AppColors.cardSurface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _CardStatusFilter.values.map(
+                  (_CardStatusFilter filter) {
+                    final String label = switch (filter) {
+                      _CardStatusFilter.all => 'All',
+                      _CardStatusFilter.newCards => 'New',
+                      _CardStatusFilter.learning => 'Learning',
+                      _CardStatusFilter.due => 'Due',
+                      _CardStatusFilter.mastered => 'Mastered',
+                    };
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: _cardStatusFilter == filter,
+                        onSelected: (_) =>
+                            setState(() => _cardStatusFilter = filter),
+                      ),
+                    );
+                  },
+                ).toList(growable: false),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
           if (flashcards.isEmpty)
             CosmicCard(
               showBackPlate: false,
@@ -708,10 +860,26 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                 ],
               ),
             )
+          else if (_visibleCards.isEmpty)
+            CosmicCard(
+              showBackPlate: false,
+              borderRadius: 24,
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                _cardSearch.isEmpty
+                    ? 'No cards match this review status.'
+                    : 'No cards match this search and review status.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.mutedPlum,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
           else
             ...List<Widget>.generate(
-              flashcards.length,
-              (int index) => _buildFlashcardTile(flashcards[index], index),
+              _visibleCards.length,
+              (int index) => _buildFlashcardTile(_visibleCards[index], index),
             ),
         ],
       ),
@@ -960,6 +1128,30 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
           const SizedBox(height: 10),
 
           OutlinedButton.icon(
+            key: const ValueKey('review_due_cards_button'),
+            onPressed: _mutationsDisabled || _dueNow == 0
+                ? null
+                : _reviewDueCards,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryPurple,
+              side: BorderSide(
+                color: _dueNow > 0
+                    ? AppColors.lavenderBorder
+                    : AppColors.lavenderBorder.withValues(alpha: 0.5),
+              ),
+              minimumSize: const Size.fromHeight(44),
+              shape: const StadiumBorder(),
+            ),
+            icon: const Icon(Icons.event_repeat_rounded, size: 18),
+            label: Text(
+              'Review Due Now ($_dueNow)',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          OutlinedButton.icon(
             key: const ValueKey('review_still_learning_button'),
             onPressed: _mutationsDisabled || _stillLearning == 0
                 ? null
@@ -979,6 +1171,21 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
               'Review Still Learning ($_stillLearning)',
               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
+          ),
+
+          const SizedBox(height: 10),
+
+          OutlinedButton.icon(
+            key: const ValueKey('study_tools_button'),
+            onPressed: _mutationsDisabled
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => StudyToolsScreen(repository: _repository),
+                    ),
+                  ),
+            icon: const Icon(Icons.timer_outlined, size: 18),
+            label: const Text('Pomodoro, reminders & streaks'),
           ),
         ],
       ),
@@ -1049,6 +1256,15 @@ class _DeckDetailsScreenState extends State<DeckDetailsScreen> {
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,
                       height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _scheduleLabel(card),
+                    style: const TextStyle(
+                      color: AppColors.primaryPurple,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],

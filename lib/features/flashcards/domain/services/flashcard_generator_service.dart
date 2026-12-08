@@ -30,11 +30,26 @@ class GeneratedFlashcardDraft {
   int get hashCode => Object.hash(front, back);
 }
 
+/// A generation request rejected before contacting the AI provider.
+class FlashcardGenerationException implements Exception {
+  const FlashcardGenerationException({
+    required this.code,
+    required this.message,
+  });
+
+  final String code;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Generates study flashcard Q&A drafts from a note's title and body.
 abstract class FlashcardGeneratorService {
   Future<List<GeneratedFlashcardDraft>> generateFromNote({
     required String noteTitle,
     required String noteBody,
+    String? noteId,
     int maxCards = 6,
   });
 }

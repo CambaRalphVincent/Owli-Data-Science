@@ -271,6 +271,9 @@ class _SignInScreenState extends State<SignInScreen> {
                               TextFormField(
                                 key: const ValueKey('auth_username_field'),
                                 controller: _usernameController,
+                                style: const TextStyle(
+                                  color: AppColors.deepPlum,
+                                ),
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const <String>[
                                   AutofillHints.username,
@@ -293,6 +296,9 @@ class _SignInScreenState extends State<SignInScreen> {
                             TextFormField(
                               key: const ValueKey('auth_email_field'),
                               controller: _emailController,
+                              style: const TextStyle(
+                                color: AppColors.deepPlum,
+                              ),
                               keyboardType: TextInputType.emailAddress,
                               autofillHints: const <String>[
                                 AutofillHints.email,
@@ -320,6 +326,9 @@ class _SignInScreenState extends State<SignInScreen> {
                             TextFormField(
                               key: const ValueKey('auth_password_field'),
                               controller: _passwordController,
+                              style: const TextStyle(
+                                color: AppColors.deepPlum,
+                              ),
                               obscureText: _obscurePassword,
                               autofillHints: <String>[
                                 _creatingAccount
@@ -389,6 +398,9 @@ class _SignInScreenState extends State<SignInScreen> {
                                   'auth_confirm_password_field',
                                 ),
                                 controller: _confirmPasswordController,
+                                style: const TextStyle(
+                                  color: AppColors.deepPlum,
+                                ),
                                 obscureText: _obscureConfirmPassword,
                                 textInputAction: TextInputAction.done,
                                 onFieldSubmitted: (_) => _submit(),

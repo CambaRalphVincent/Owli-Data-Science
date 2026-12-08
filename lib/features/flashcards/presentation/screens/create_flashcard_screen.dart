@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -137,14 +139,47 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
     super.dispose();
   }
 
-  void _closeScreen() {
+  bool get _hasUnsavedChanges =>
+      _frontController.text.trim() !=
+          (widget.initialCard?.front ?? '').trim() ||
+      _backController.text.trim() !=
+          (widget.initialCard?.back ?? '').trim();
+
+  Future<void> _closeScreen() async {
     if (_isSaving) return;
-    Navigator.of(context).pop(_lastSavedDraft);
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop(_lastSavedDraft);
+      return;
+    }
+    final CosmicUnsavedChangesChoice? choice =
+        await showCosmicUnsavedChangesDialog(context);
+    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
+      return;
+    }
+    if (choice == CosmicUnsavedChangesChoice.discard) {
+      Navigator.of(context).pop(_lastSavedDraft);
+    } else {
+      await _submitFlashcard(confirmEdit: false);
+    }
   }
 
-  Future<void> _submitFlashcard({bool addAnother = false}) async {
+  Future<void> _submitFlashcard({
+    bool addAnother = false,
+    bool confirmEdit = true,
+  }) async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;
+    }
+
+    if (_isEditing && confirmEdit && _hasUnsavedChanges) {
+      final bool? confirmed = await showCosmicConfirmDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Apply your updates to this flashcard?',
+        confirmLabel: 'Save Changes',
+        isDestructive: false,
+      );
+      if (!mounted || confirmed != true) return;
     }
 
     final FlashcardDraft draft = FlashcardDraft(
@@ -296,7 +331,10 @@ class _CreateFlashcardScreenState extends State<CreateFlashcardScreen>
   @override
   Widget build(BuildContext context) {
     return PopScope<FlashcardDraft>(
-      canPop: !_isSaving,
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, FlashcardDraft? result) {
+        if (!didPop) unawaited(_closeScreen());
+      },
       child: CosmicBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,

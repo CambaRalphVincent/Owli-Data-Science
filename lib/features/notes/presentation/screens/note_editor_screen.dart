@@ -1,4 +1,5 @@
-﻿import 'dart:math' as math;
+﻿import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,7 @@ class NoteEditorResult {
     this.subjectId,
     this.title,
     this.body,
+    this.tags = const <String>[],
     this.createdSubjects = const <SubjectItem>[],
   });
 
@@ -23,12 +25,14 @@ class NoteEditorResult {
     required String subjectId,
     required String title,
     required String body,
+    List<String> tags = const <String>[],
     List<SubjectItem> createdSubjects = const <SubjectItem>[],
   }) : this._(
          action: NoteEditorAction.saved,
          subjectId: subjectId,
          title: title,
          body: body,
+         tags: tags,
          createdSubjects: createdSubjects,
        );
 
@@ -38,6 +42,7 @@ class NoteEditorResult {
   final String? subjectId;
   final String? title;
   final String? body;
+  final List<String> tags;
   final List<SubjectItem> createdSubjects;
 }
 
@@ -47,12 +52,16 @@ class NoteEditorScreen extends StatefulWidget {
     super.key,
     required this.subjects,
     this.initialNote,
+    this.initialTitle,
+    this.initialBody,
     this.initialSubjectId,
     this.onCreateSubject,
   });
 
   final List<SubjectItem> subjects;
   final NoteItem? initialNote;
+  final String? initialTitle;
+  final String? initialBody;
   final String? initialSubjectId;
 
   /// Optional host callback for creating a new subject inline via `+ Subject`.
@@ -71,10 +80,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       GlobalKey<FormFieldState<String>>();
 
   late final TextEditingController _titleController = TextEditingController(
-    text: widget.initialNote?.title ?? '',
+    text: widget.initialNote?.title ?? widget.initialTitle ?? '',
   );
   late final TextEditingController _bodyController = TextEditingController(
-    text: widget.initialNote?.body ?? '',
+    text: widget.initialNote?.body ?? widget.initialBody ?? '',
+  );
+  late final TextEditingController _tagsController = TextEditingController(
+    text: widget.initialNote?.tags.join(', ') ?? '',
   );
 
   late final List<SubjectItem> _subjects = List<SubjectItem>.of(widget.subjects);
@@ -95,7 +107,46 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void dispose() {
     _titleController.dispose();
     _bodyController.dispose();
+    _tagsController.dispose();
     super.dispose();
+  }
+
+  void _formatBody({
+    required String prefix,
+    String suffix = '',
+    bool prefixEachLine = false,
+  }) {
+    final TextEditingValue value = _bodyController.value;
+    final String text = value.text;
+    final TextSelection selection = value.selection;
+    final int selectionStart = selection.start < 0 ? text.length : selection.start;
+    final int selectionEnd = selection.end < 0 ? selectionStart : selection.end;
+
+    int start = selectionStart.clamp(0, text.length);
+    int end = selectionEnd.clamp(start, text.length);
+    if (prefixEachLine) {
+      start = text.lastIndexOf('\n', start - 1) + 1;
+      final int nextNewline = text.indexOf('\n', end);
+      end = nextNewline < 0 ? text.length : nextNewline;
+    }
+
+    final String selected = text.substring(start, end);
+    final String replacement = prefixEachLine
+        ? selected
+              .split('\n')
+              .map((String line) => '$prefix$line')
+              .join('\n')
+        : '$prefix$selected$suffix';
+    final String updated = text.replaceRange(start, end, replacement);
+    final int selectionOffset = prefixEachLine
+        ? (start + replacement.length).clamp(0, updated.length)
+        : selected.isEmpty
+        ? start + prefix.length
+        : start + replacement.length;
+    _bodyController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: selectionOffset),
+    );
   }
 
   Future<void> _addSubjectInline() async {
@@ -126,21 +177,62 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 
-  void _save() {
+  bool get _hasUnsavedChanges {
+    if (!widget.isEditing) {
+      return _titleController.text.trim().isNotEmpty ||
+          _bodyController.text.trim().isNotEmpty ||
+          _tagsController.text.trim().isNotEmpty;
+    }
+    return _titleController.text.trim() != widget.initialNote!.title.trim() ||
+        _bodyController.text.trim() != widget.initialNote!.body.trim() ||
+        _tagsController.text.trim() != widget.initialNote!.tags.join(', ').trim() ||
+        _selectedSubjectId != _resolveInitialSubjectId();
+  }
+
+  Future<void> _requestClose() async {
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final CosmicUnsavedChangesChoice? choice =
+        await showCosmicUnsavedChangesDialog(context);
+    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
+      return;
+    }
+    if (choice == CosmicUnsavedChangesChoice.discard) {
+      Navigator.of(context).pop();
+    } else {
+      await _save(confirmEdit: false);
+    }
+  }
+
+  Future<void> _save({bool confirmEdit = true}) async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedSubjectId == null) return;
-
-    if (widget.isEditing) {
-      // TODO(data): update note in Firestore under users/{uid}/notes/{noteId}.
-    } else {
-      // TODO(data): create note in Firestore under users/{uid}/notes.
+    if (widget.isEditing && confirmEdit) {
+      final bool? confirmed = await showCosmicConfirmDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Apply your updates to this note?',
+        confirmLabel: 'Save Changes',
+        isDestructive: false,
+      );
+      if (!mounted || confirmed != true) return;
     }
+
+    // The host screen persists this result through NotesRepository.
 
     Navigator.of(context).pop(
       NoteEditorResult.saved(
         subjectId: _selectedSubjectId!,
         title: _titleController.text.trim(),
         body: _bodyController.text.trim(),
+        tags: _tagsController.text
+            .split(',')
+            .map((String tag) => tag.trim().toLowerCase())
+            .where((String tag) => tag.isNotEmpty)
+            .toSet()
+            .toList(growable: false),
         createdSubjects: List<SubjectItem>.unmodifiable(_inlineCreatedSubjects),
       ),
     );
@@ -149,12 +241,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   Future<void> _confirmDelete() async {
     final bool? confirmed = await showCosmicConfirmDialog(
       context,
-      title: 'Delete note?',
-      message: 'This note will be permanently removed.',
+      title: 'Move note to Trash?',
+      message: 'You can restore this note for 30 days.',
     );
 
     if (!mounted || confirmed != true) return;
-    // TODO(data): delete note in Firestore under users/{uid}/notes/{noteId}.
+    // The host screen deletes the note through NotesRepository.
     Navigator.of(context).pop(const NoteEditorResult.deleted());
   }
 
@@ -189,8 +281,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CosmicBackground(
-      child: Scaffold(
+    return PopScope<NoteEditorResult>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, NoteEditorResult? result) {
+        if (!didPop) unawaited(_requestClose());
+      },
+      child: CosmicBackground(
+        child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
@@ -202,7 +299,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     _CircleActionButton(
                       key: const ValueKey('note_editor_back_button'),
                       tooltip: 'Back',
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      onPressed: _requestClose,
                       icon: const Icon(
                         Icons.chevron_left_rounded,
                         color: AppColors.deepPlum,
@@ -223,7 +320,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     ),
                     if (widget.isEditing)
                       _CircleActionButton(
-                        tooltip: 'Delete note',
+                        tooltip: 'Move note to Trash',
                         onPressed: _confirmDelete,
                         icon: const Icon(
                           Icons.delete_outline_rounded,
@@ -343,7 +440,27 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             ],
                           ),
                           const SizedBox(height: 18),
-
+                          TextFormField(
+                            controller: _tagsController,
+                            textCapitalization: TextCapitalization.none,
+                            style: const TextStyle(color: AppColors.deepPlum),
+                            decoration: _fieldDecoration(
+                              hint: 'biology, chapter 2, exam review',
+                            ).copyWith(labelText: 'Tags · comma separated'),
+                            validator: (String? value) {
+                              final List<String> tags = (value ?? '')
+                                  .split(',')
+                                  .map((String tag) => tag.trim())
+                                  .where((String tag) => tag.isNotEmpty)
+                                  .toList(growable: false);
+                              if (tags.length > 10 ||
+                                  tags.any((String tag) => tag.length > 30)) {
+                                return 'Use up to 10 tags, each up to 30 characters.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 18),
                           const Text(
                             'Note',
                             style: TextStyle(
@@ -353,6 +470,70 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             ),
                           ),
                           const SizedBox(height: 8),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: <Widget>[
+                                _FormatAction(
+                                  tooltip: 'Bold selected text',
+                                  icon: Icons.format_bold_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '**',
+                                    suffix: '**',
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Italic selected text',
+                                  icon: Icons.format_italic_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '*',
+                                    suffix: '*',
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Highlight selected text',
+                                  icon: Icons.highlight_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '==',
+                                    suffix: '==',
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Code selected text',
+                                  icon: Icons.code_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '`',
+                                    suffix: '`',
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Heading',
+                                  icon: Icons.title_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '## ',
+                                    prefixEachLine: true,
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Bullet list',
+                                  icon: Icons.format_list_bulleted_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '- ',
+                                    prefixEachLine: true,
+                                  ),
+                                ),
+                                _FormatAction(
+                                  tooltip: 'Numbered list',
+                                  icon: Icons.format_list_numbered_rounded,
+                                  onPressed: () => _formatBody(
+                                    prefix: '1. ',
+                                    prefixEachLine: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
                           TextFormField(
                             controller: _bodyController,
                             minLines: 8,
@@ -366,7 +547,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                               height: 1.5,
                             ),
                             decoration: _fieldDecoration(
-                              hint: 'Start writing your note...',
+                              hint: 'Write your note. Select text, then choose a format.',
                             ).copyWith(alignLabelWithHint: true),
                             validator: (String? value) {
                               if (value == null || value.trim().isEmpty) {
@@ -390,7 +571,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       flex: 2,
                       child: FilledButton(
                         key: const ValueKey('note_editor_cancel_button'),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: _requestClose,
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white.withValues(alpha: 0.16),
                           foregroundColor: Colors.white,
@@ -411,7 +592,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       flex: 3,
                       child: FilledButton(
                         key: const ValueKey('note_editor_save_button'),
-                        onPressed: _save,
+                        onPressed: () => _save(),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.cardSurface,
                           foregroundColor: AppColors.deepPlum,
@@ -433,6 +614,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -812,6 +994,29 @@ class _CosmicSubjectMenuDialog extends StatelessWidget {
           child: menuCard,
         ),
       ],
+    );
+  }
+}
+
+class _FormatAction extends StatelessWidget {
+  const _FormatAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      color: AppColors.primaryPurple,
+      icon: Icon(icon, size: 21),
     );
   }
 }

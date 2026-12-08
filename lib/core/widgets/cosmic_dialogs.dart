@@ -4,6 +4,43 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'cosmic_motion.dart';
 
+enum CosmicUnsavedChangesChoice { save, discard, cancel }
+
+Future<CosmicUnsavedChangesChoice?> showCosmicUnsavedChangesDialog(
+  BuildContext context,
+) {
+  return showDialog<CosmicUnsavedChangesChoice>(
+    context: context,
+    barrierDismissible: false,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: const Text('Save your changes?'),
+      content: const Text(
+        'You have unsaved changes. Save them before leaving, discard them, or keep editing.',
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(
+            CosmicUnsavedChangesChoice.cancel,
+          ),
+          child: const Text('Keep editing'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(
+            CosmicUnsavedChangesChoice.discard,
+          ),
+          child: const Text('Discard'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(
+            CosmicUnsavedChangesChoice.save,
+          ),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Displays a Cosmic Purple rounded confirmation modal with a circular icon
 /// badge, centered title & message, soft lavender `Cancel` pill button, and a
 /// destructive red (or primary purple) confirm pill button.

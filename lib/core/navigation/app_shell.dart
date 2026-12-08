@@ -1,13 +1,20 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
 import '../../features/account/presentation/screens/account_screen.dart';
+import '../../features/auth/data/auth_repository.dart';
 import '../../features/flashcards/data/repositories/mock_study_repository.dart';
+import '../../features/flashcards/data/services/local_ai_study_service.dart';
+import '../../features/flashcards/domain/models/study_progress.dart';
 import '../../features/flashcards/domain/repositories/study_repository.dart';
+import '../../features/flashcards/domain/services/ai_study_service.dart';
 import '../../features/flashcards/domain/services/flashcard_generator_service.dart';
+import '../../features/flashcards/presentation/screens/ai_study_screen.dart';
 import '../../features/flashcards/presentation/screens/create_deck_screen.dart';
 import '../../features/flashcards/presentation/screens/deck_library_screen.dart';
 import '../../features/flashcards/presentation/screens/review_generated_cards_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/home/presentation/screens/global_search_screen.dart';
+import '../../features/notes/data/notes_repository.dart';
 import '../../features/notes/domain/models/note_item.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
 import '../theme/app_colors.dart';
@@ -23,12 +30,18 @@ class AppShell extends StatefulWidget {
     this.studyRepository,
     this.studySubjectId,
     this.flashcardGeneratorService,
+    this.aiStudyService,
+    this.notesRepository,
+    this.profileName,
   }) : assert(studyRepository == null || studySubjectId != null);
 
   final int initialIndex;
   final StudyRepository? studyRepository;
   final String? studySubjectId;
   final FlashcardGeneratorService? flashcardGeneratorService;
+  final AiStudyService? aiStudyService;
+  final NotesRepository? notesRepository;
+  final String? profileName;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -40,6 +53,13 @@ class _AppShellState extends State<AppShell>
   late int _previousIndex = widget.initialIndex;
   int _slideDirection = 1;
   bool _isQuickActionsOpen = false;
+  int _notesCount = 0;
+  int _decksCount = 0;
+  int _learnedCount = 0;
+  int _totalCardsCount = 0;
+  String? _activeDeckTitle;
+  int _activeDeckCardCount = 0;
+  List<HomeRecentNote> _recentNotes = const <HomeRecentNote>[];
 
   final PageStorageBucket _pageStorageBucket = PageStorageBucket();
   final GlobalKey<NotesScreenState> _notesKey = GlobalKey<NotesScreenState>();
@@ -56,6 +76,7 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
+    _loadDashboardData();
     _tabController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -91,7 +112,13 @@ class _AppShellState extends State<AppShell>
     super.dispose();
   }
 
+  Future<void> _signOut() async {
+    await _notesKey.currentState?.stopSyncing();
+    await AuthRepository().signOut();
+  }
+
   void _selectTab(int index) {
+    if (index == 0 || index == 3) _loadDashboardData();
     if (index == _index) return;
     setState(() {
       _previousIndex = _index;
@@ -100,6 +127,67 @@ class _AppShellState extends State<AppShell>
     });
     _activeScrollOffsetNotifier.value = _tabScrollOffsets[index];
     _tabController.forward(from: 0.0);
+  }
+
+  Future<void> _loadDashboardData() async {
+    final repository = widget.studyRepository;
+    final notesRepository = widget.notesRepository;
+    if (repository == null || notesRepository == null) return;
+
+    try {
+      final notes = await notesRepository.fetchNotes();
+      final subjects = await notesRepository.fetchSubjects();
+      final decks = await repository.fetchDecks();
+      final cardGroups = await Future.wait(
+        decks.map((deck) => repository.fetchFlashcards(deckId: deck.id)),
+      );
+      final progressGroups = await Future.wait(
+        decks.map((deck) => repository.fetchProgress(deckId: deck.id)),
+      );
+      if (!mounted) return;
+
+      final totalCards = cardGroups.fold<int>(0, (sum, cards) => sum + cards.length);
+      final learned = progressGroups
+          .expand((records) => records)
+          .where((record) => record.lastResult == StudyResult.gotIt)
+          .length;
+      final subjectNames = {for (final subject in subjects) subject.id: subject.name};
+      final recentNotes = notes.take(2).map((note) => HomeRecentNote(
+        title: note.title,
+        subject: subjectNames[note.subjectId] ?? 'Subject',
+        editedLabel: 'Edited ${note.formattedLastEdited()}',
+      )).toList(growable: false);
+
+      setState(() {
+        _notesCount = notes.length;
+        _decksCount = decks.length;
+        _learnedCount = learned;
+        _totalCardsCount = totalCards;
+        _activeDeckTitle = decks.isEmpty ? 'No decks yet' : decks.first.title;
+        _activeDeckCardCount = cardGroups.isEmpty ? 0 : cardGroups.first.length;
+        _recentNotes = recentNotes;
+      });
+    } catch (_) {
+      // Keep the dashboard usable if a stats read fails; feature screens show
+      // their own actionable errors when users open them.
+    }
+  }
+
+  Future<void> _openGlobalSearch() async {
+    final NotesRepository? notesRepository = widget.notesRepository;
+    final StudyRepository? studyRepository = widget.studyRepository;
+    if (notesRepository == null || studyRepository == null) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => GlobalSearchScreen(
+          notesRepository: notesRepository,
+          studyRepository: studyRepository,
+          onOpenNotes: () => _selectTab(1),
+          onOpenDecks: () => _selectTab(2),
+        ),
+      ),
+    );
   }
 
   Future<void> _openQuickActions() async {
@@ -173,6 +261,15 @@ class _AppShellState extends State<AppShell>
         if (!mounted || savedCount == null) return;
         _selectTab(2);
         await _deckLibraryKey.currentState?.reloadDecks();
+      case AiStudyRequestedResult(:final NoteItem sourceNote):
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AiStudyScreen(
+              note: sourceNote,
+              service: widget.aiStudyService ?? const LocalAiStudyService(),
+            ),
+          ),
+        );
     }
   }
 
@@ -184,11 +281,23 @@ class _AppShellState extends State<AppShell>
       HomeScreen(
         key: const PageStorageKey<String>('tab_home'),
         showBackground: false,
+        displayName: widget.profileName,
         onViewAllNotes: () => _selectTab(1),
+        onSearch: widget.notesRepository == null || repository == null
+            ? null
+            : _openGlobalSearch,
         onResumeStudy: () => _selectTab(2),
+        activeDeckTitle: _activeDeckTitle,
+        activeDeckCardCount: _activeDeckCardCount,
+        recentNotes: _recentNotes,
+        notesCount: _notesCount,
+        decksCount: _decksCount,
+        learnedCount: _learnedCount,
+        totalCardsCount: _totalCardsCount,
       ),
       NotesScreen(
         key: _notesKey,
+        repository: widget.notesRepository,
         showBackground: false,
       ),
       if (repository == null)
@@ -203,9 +312,14 @@ class _AppShellState extends State<AppShell>
           subjectId: widget.studySubjectId!,
           showBackground: false,
         ),
-      const AccountScreen(
-        key: PageStorageKey<String>('tab_account'),
+      AccountScreen(
+        key: const PageStorageKey<String>('tab_account'),
+        displayName: widget.profileName,
+        onSignOutAsync: _signOut,
         showBackground: false,
+        notesCount: _notesCount,
+        decksCount: _decksCount,
+        learnedCount: _learnedCount,
       ),
     ];
 

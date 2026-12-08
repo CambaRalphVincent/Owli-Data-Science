@@ -30,6 +30,7 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.onResumeStudy,
     this.onViewAllNotes,
+    this.onSearch,
     this.displayName,
     this.activeDeckTitle,
     this.activeDeckCardCount = 12,
@@ -43,6 +44,7 @@ class HomeScreen extends StatefulWidget {
 
   final VoidCallback? onResumeStudy;
   final VoidCallback? onViewAllNotes;
+  final VoidCallback? onSearch;
   final String? displayName;
   final String? activeDeckTitle;
   final int activeDeckCardCount;
@@ -125,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 116),
             children: <Widget>[
-                _HomeHeader(userName: userName),
+                _HomeHeader(userName: userName, onSearch: widget.onSearch),
                 const SizedBox(height: 18),
 
                 CosmicEntrance(
@@ -388,9 +390,10 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.userName});
+  const _HomeHeader({required this.userName, this.onSearch});
 
   final String userName;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -426,7 +429,13 @@ class _HomeHeader extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 8),
+        if (onSearch != null)
+          IconButton(
+            tooltip: 'Search notes, decks, and cards',
+            onPressed: onSearch,
+            icon: const Icon(Icons.search_rounded, color: Colors.white),
+          ),
+        const SizedBox(width: 4),
         SizedBox(
           width: 122,
           height: 106,
