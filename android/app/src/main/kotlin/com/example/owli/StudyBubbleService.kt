@@ -34,6 +34,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
@@ -83,6 +84,7 @@ class StudyBubbleService : Service() {
     private var currentCardIndex: Int = 0
     private var isCardFlipped: Boolean = false
     private var isFlipping: Boolean = false
+    private var isSwipingOut: Boolean = false
     private var isAnimatingOverlay: Boolean = false
     private var activeNudgeBanner: String? = null
     private var previewOverride: Boolean = false
@@ -780,6 +782,7 @@ class StudyBubbleService : Service() {
             reloadStateFromPrefs()
             isCardFlipped = false
             isFlipping = false
+            isSwipingOut = false
             showQuizOverlay()
         }
     }
@@ -895,7 +898,7 @@ class StudyBubbleService : Service() {
                 setStroke(dpf(1.5f), Color.argb(185, 159, 95, 243))
             }
             elevation = dp(14).toFloat()
-            clipChildren = true
+            clipChildren = false
             clipToPadding = false
             isClickable = true
             isFocusable = true
@@ -1035,6 +1038,7 @@ class StudyBubbleService : Service() {
         cancelPendingBubbleReturn()
         quizCardFaceView?.animate()?.cancel()
         isFlipping = false
+        isSwipingOut = false
 
         val scrimView = quizScrimView
         val contentColumn = quizContentView
@@ -1121,6 +1125,7 @@ class StudyBubbleService : Service() {
                     quizContentView = null
                     quizCardFaceView = null
                     isFlipping = false
+                    isSwipingOut = false
                     try {
                         windowManager.removeView(overlayRoot)
                     } catch (_: Exception) {
@@ -1267,23 +1272,23 @@ class StudyBubbleService : Service() {
 
         // Stacked Flashcard Surface: LayerDrawable (lavender back-plate + white card face)
         // directly on a WRAP_CONTENT container so the WindowManager overlay never stretches.
-        val cardFace = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = makeStackedCardBackground()
-            elevation = dp(6).toFloat()
-            setPadding(dp(20), dp(20), dp(20), dp(28))
-            minimumHeight = dp(136)
-            cameraDistance = 8000f * resources.displayMetrics.density
-        }
-        quizCardFaceView = cardFace
-
         if (currentCard == null) {
+            val emptyCardFace = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = makeStackedCardBackground()
+                elevation = dp(6).toFloat()
+                setPadding(dp(20), dp(20), dp(20), dp(28))
+                minimumHeight = dp(136)
+                cameraDistance = 8000f * resources.displayMetrics.density
+            }
+            quizCardFaceView = emptyCardFace
+
             val emptyPill = makeSidePill(
                 label = "ALL CAUGHT UP",
                 bgColor = Color.parseColor("#E6F9F2"),
                 textColor = Color.parseColor("#047857"),
             )
-            cardFace.addView(emptyPill)
+            emptyCardFace.addView(emptyPill)
 
             val emptyTitle = TextView(this).apply {
                 text = "Nice work! You finished your synced cards."
@@ -1298,11 +1303,11 @@ class StudyBubbleService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 setPadding(0, dp(6), 0, 0)
             }
-            cardFace.addView(emptyTitle)
-            cardFace.addView(emptyBody)
+            emptyCardFace.addView(emptyTitle)
+            emptyCardFace.addView(emptyBody)
 
             root.addView(
-                cardFace,
+                emptyCardFace,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1327,6 +1332,22 @@ class StudyBubbleService : Service() {
             return
         }
 
+        val cardSurface = SwipeableCardLayout(this).apply {
+            background = makeStackedCardBackground()
+            elevation = dp(6).toFloat()
+            setPadding(dp(20), dp(20), dp(20), dp(28))
+            minimumHeight = dp(136)
+            clipChildren = false
+            clipToPadding = false
+            cameraDistance = 8000f * resources.displayMetrics.density
+            isBlocked = { isFlipping || isSwipingOut || isAnimatingOverlay }
+        }
+        quizCardFaceView = cardSurface
+
+        val cardBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         val sidePill = if (isCardFlipped) {
             makeSidePill(
                 label = "BACK · ANSWER",
@@ -1340,7 +1361,7 @@ class StudyBubbleService : Service() {
                 textColor = Color.parseColor("#7C2AE8"),
             )
         }
-        cardFace.addView(sidePill)
+        cardBody.addView(sidePill)
 
         val scrollContainer = MaxHeightScrollView(this, dp(220)).apply {
             isFillViewport = false
@@ -1355,7 +1376,7 @@ class StudyBubbleService : Service() {
             setPadding(0, dp(12), 0, dp(4))
         }
         scrollContainer.addView(cardText)
-        cardFace.addView(
+        cardBody.addView(
             scrollContainer,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1363,8 +1384,52 @@ class StudyBubbleService : Service() {
             ),
         )
 
+        cardSurface.addView(
+            cardBody,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        // Live Tinder-style swipe stamp overlays inside the top corners of the card face
+        val gotItStamp = makeSwipeStampPill(
+            label = "GOT IT ✓",
+            bgColor = Color.parseColor("#10B981"),
+            rotationDeg = -4f,
+        )
+        cardSurface.addView(
+            gotItStamp,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START,
+            ),
+        )
+
+        val stillLearningStamp = makeSwipeStampPill(
+            label = "STILL LEARNING ↺",
+            bgColor = Color.parseColor("#F59E0B"),
+            rotationDeg = 4f,
+        )
+        cardSurface.addView(
+            stillLearningStamp,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ),
+        )
+
+        attachSwipeAndTapGestures(
+            cardSurface = cardSurface,
+            gotItStamp = gotItStamp,
+            stillLearningStamp = stillLearningStamp,
+            currentCard = currentCard,
+        )
+
         root.addView(
-            cardFace,
+            cardSurface,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1377,7 +1442,7 @@ class StudyBubbleService : Service() {
                 startColor = Color.parseColor("#8B3DFF"),
                 endColor = Color.parseColor("#6D28D9"),
             ) {
-                animateFlipToBack()
+                animateFlipCard()
             }
             root.addView(
                 flipBtn,
@@ -1396,7 +1461,8 @@ class StudyBubbleService : Service() {
                 textColor = Color.parseColor("#6E4508"),
                 borderColor = Color.argb(145, 245, 176, 65),
             ) {
-                recordCardRating(currentCard, "stillLearning")
+                if (isFlipping || isSwipingOut || isAnimatingOverlay) return@makePillButton
+                recordCardRating(currentCard, "stillLearning", animateNextCardIn = true)
             }
             val gotItBtn = makePillButton(
                 label = "Got It",
@@ -1404,7 +1470,8 @@ class StudyBubbleService : Service() {
                 textColor = Color.WHITE,
                 borderColor = null,
             ) {
-                recordCardRating(currentCard, "gotIt")
+                if (isFlipping || isSwipingOut || isAnimatingOverlay) return@makePillButton
+                recordCardRating(currentCard, "gotIt", animateNextCardIn = true)
             }
 
             actionsRow.addView(
@@ -1425,30 +1492,211 @@ class StudyBubbleService : Service() {
         }
     }
 
-    private fun animateFlipToBack() {
-        if (isFlipping || isCardFlipped) return
+    private fun attachSwipeAndTapGestures(
+        cardSurface: SwipeableCardLayout,
+        gotItStamp: TextView,
+        stillLearningStamp: TextView,
+        currentCard: CachedFlashcard,
+    ) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val flingVelocityThreshold = 450f * resources.displayMetrics.density
+
+        fun updateCardDrag(dx: Float) {
+            val cardWidth = cardSurface.width.coerceAtLeast(1).toFloat()
+            val swipeThreshold = cardWidth * 0.30f
+            cardSurface.translationX = dx
+            cardSurface.rotation = (dx / cardWidth) * 10f
+            val progress = (abs(dx) / swipeThreshold).coerceIn(0f, 1f)
+            if (dx > 0f) {
+                gotItStamp.alpha = progress
+                stillLearningStamp.alpha = 0f
+            } else {
+                stillLearningStamp.alpha = progress
+                gotItStamp.alpha = 0f
+            }
+        }
+
+        fun springCardBack() {
+            cardSurface.animate()
+                .translationX(0f)
+                .rotation(0f)
+                .setDuration(180L)
+                .setInterpolator(OvershootInterpolator(1.1f))
+                .start()
+            gotItStamp.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .start()
+            stillLearningStamp.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .start()
+        }
+
+        cardSurface.onDragStart = { dx ->
+            cardSurface.animate().cancel()
+            gotItStamp.animate().cancel()
+            stillLearningStamp.animate().cancel()
+            updateCardDrag(dx)
+        }
+        cardSurface.onTapWithoutDrag = {
+            animateFlipCard()
+        }
+
+        cardSurface.setOnTouchListener { _, event ->
+            if (cardSurface.isBlocked()) return@setOnTouchListener true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cardSurface.downX = event.rawX
+                    cardSurface.downY = event.rawY
+                    cardSurface.isHorizontalSwipe = false
+                    cardSurface.isVerticalScroll = false
+                    cardSurface.hasMovedBeyondSlop = false
+                    cardSurface.resetVelocityTracker(event)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    cardSurface.addRawMovement(event)
+                    val dx = event.rawX - cardSurface.downX
+                    val dy = event.rawY - cardSurface.downY
+                    if (!cardSurface.isHorizontalSwipe && !cardSurface.isVerticalScroll) {
+                        if (abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                            cardSurface.isHorizontalSwipe = true
+                            cardSurface.hasMovedBeyondSlop = true
+                            cardSurface.parent?.requestDisallowInterceptTouchEvent(true)
+                            cardSurface.animate().cancel()
+                            gotItStamp.animate().cancel()
+                            stillLearningStamp.animate().cancel()
+                        } else if (abs(dy) > touchSlop) {
+                            cardSurface.isVerticalScroll = true
+                            cardSurface.hasMovedBeyondSlop = true
+                        }
+                    }
+                    if (cardSurface.isHorizontalSwipe) {
+                        updateCardDrag(dx)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    cardSurface.addRawMovement(event)
+                    val vx = cardSurface.computeXVelocityAndRecycle()
+                    val dx = event.rawX - cardSurface.downX
+                    val wasHorizontalSwipe = cardSurface.isHorizontalSwipe
+                    val wasTap = !wasHorizontalSwipe &&
+                        !cardSurface.isVerticalScroll &&
+                        !cardSurface.hasMovedBeyondSlop
+
+                    cardSurface.resetGestureFlags()
+
+                    if (wasHorizontalSwipe) {
+                        val cardWidth = cardSurface.width.coerceAtLeast(1).toFloat()
+                        val swipeThreshold = cardWidth * 0.30f
+                        val isStrongFling = abs(vx) >= flingVelocityThreshold &&
+                            (vx * dx > 0f) &&
+                            abs(dx) > touchSlop
+                        if (abs(dx) >= swipeThreshold || isStrongFling) {
+                            val swipedRight = dx > 0f
+                            isSwipingOut = true
+                            if (swipedRight) {
+                                gotItStamp.alpha = 1f
+                                stillLearningStamp.alpha = 0f
+                            } else {
+                                stillLearningStamp.alpha = 1f
+                                gotItStamp.alpha = 0f
+                            }
+                            val targetX = if (swipedRight) cardWidth * 1.25f else -cardWidth * 1.25f
+                            val targetRotation = if (swipedRight) 14f else -14f
+                            cardSurface.animate()
+                                .translationX(targetX)
+                                .rotation(targetRotation)
+                                .alpha(0f)
+                                .setDuration(180L)
+                                .setInterpolator(AccelerateInterpolator())
+                                .withEndAction {
+                                    isSwipingOut = false
+                                    if (quizOverlayView != null) {
+                                        recordCardRating(
+                                            card = currentCard,
+                                            result = if (swipedRight) "gotIt" else "stillLearning",
+                                            animateNextCardIn = true,
+                                        )
+                                    }
+                                }
+                                .start()
+                        } else {
+                            springCardBack()
+                        }
+                    } else if (wasTap) {
+                        animateFlipCard()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    val wasHorizontalSwipe = cardSurface.isHorizontalSwipe
+                    cardSurface.recycleVelocityTracker()
+                    cardSurface.resetGestureFlags()
+                    if (wasHorizontalSwipe) {
+                        springCardBack()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun makeSwipeStampPill(
+        label: String,
+        bgColor: Int,
+        rotationDeg: Float,
+    ): TextView {
+        return TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.06f
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(bgColor)
+                setStroke(dpf(1.5f), Color.argb(210, 255, 255, 255))
+            }
+            elevation = dp(4).toFloat()
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            rotation = rotationDeg
+            alpha = 0f
+        }
+    }
+
+    private fun animateFlipCard() {
+        if (isFlipping || isSwipingOut || isAnimatingOverlay) return
         val face = quizCardFaceView
         if (face == null) {
-            isCardFlipped = true
+            isCardFlipped = !isCardFlipped
             renderQuizOverlay()
             return
         }
 
+        val targetFlipped = !isCardFlipped
+        val firstHalfAngle = if (targetFlipped) 82f else -82f
+        val secondHalfStartAngle = if (targetFlipped) -82f else 82f
+
         isFlipping = true
+        face.animate().cancel()
         face.animate()
             .scaleX(0.06f)
             .scaleY(0.96f)
-            .rotationY(82f)
+            .rotationY(firstHalfAngle)
             .setDuration(90L)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction {
-                isCardFlipped = true
+                isCardFlipped = targetFlipped
                 renderQuizOverlay()
                 val newFace = quizCardFaceView
                 if (newFace != null) {
                     newFace.scaleX = 0.06f
                     newFace.scaleY = 0.96f
-                    newFace.rotationY = -82f
+                    newFace.rotationY = secondHalfStartAngle
                     newFace.animate()
                         .scaleX(1f)
                         .scaleY(1f)
@@ -1549,7 +1797,11 @@ class StudyBubbleService : Service() {
         }
     }
 
-    private fun recordCardRating(card: CachedFlashcard, result: String) {
+    private fun recordCardRating(
+        card: CachedFlashcard,
+        result: String,
+        animateNextCardIn: Boolean = false,
+    ) {
         appendPendingRating(this, card.deckId, card.cardId, result)
         ratingListener?.invoke(card.deckId, card.cardId, result)
 
@@ -1563,7 +1815,24 @@ class StudyBubbleService : Service() {
         updateDueCountBadge()
         isCardFlipped = false
         isFlipping = false
+        isSwipingOut = false
         renderQuizOverlay()
+
+        if (animateNextCardIn) {
+            val nextFace = quizCardFaceView
+            if (nextFace != null) {
+                nextFace.scaleX = 0.94f
+                nextFace.scaleY = 0.94f
+                nextFace.alpha = 0f
+                nextFace.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .alpha(1f)
+                    .setDuration(160L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            }
+        }
     }
 
     private fun persistCurrentCards() {
@@ -1663,6 +1932,7 @@ class StudyBubbleService : Service() {
         quizContentView = null
         quizCardFaceView = null
         isFlipping = false
+        isSwipingOut = false
         isAnimatingOverlay = false
 
         cardFace?.animate()?.cancel()
@@ -1706,6 +1976,111 @@ class StudyBubbleService : Service() {
 
     private fun dpf(value: Float): Int {
         return (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Flashcard surface container that intercepts horizontal drags over a nested [ScrollView]
+     * for Tinder-style swipe-to-rate while preserving vertical text scrolling and tap-to-flip.
+     */
+    private class SwipeableCardLayout(context: Context) : FrameLayout(context) {
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private var velocityTracker: VelocityTracker? = null
+
+        var downX: Float = 0f
+        var downY: Float = 0f
+        var isHorizontalSwipe: Boolean = false
+        var isVerticalScroll: Boolean = false
+        var hasMovedBeyondSlop: Boolean = false
+
+        var isBlocked: () -> Boolean = { false }
+        var onDragStart: ((Float) -> Unit)? = null
+        var onTapWithoutDrag: (() -> Unit)? = null
+
+        fun resetGestureFlags() {
+            isHorizontalSwipe = false
+            isVerticalScroll = false
+            hasMovedBeyondSlop = false
+        }
+
+        fun resetVelocityTracker(event: MotionEvent) {
+            recycleVelocityTracker()
+            velocityTracker = VelocityTracker.obtain()
+            addRawMovement(event)
+        }
+
+        fun addRawMovement(event: MotionEvent) {
+            val tracker = velocityTracker ?: return
+            val rawEvent = MotionEvent.obtain(event)
+            rawEvent.setLocation(event.rawX, event.rawY)
+            tracker.addMovement(rawEvent)
+            rawEvent.recycle()
+        }
+
+        fun computeXVelocityAndRecycle(): Float {
+            val tracker = velocityTracker ?: return 0f
+            tracker.computeCurrentVelocity(1000)
+            val vx = tracker.xVelocity
+            recycleVelocityTracker()
+            return vx
+        }
+
+        fun recycleVelocityTracker() {
+            velocityTracker?.recycle()
+            velocityTracker = null
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (isBlocked()) return true
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    resetGestureFlags()
+                    resetVelocityTracker(ev)
+                    return false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    addRawMovement(ev)
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    if (!isHorizontalSwipe && !isVerticalScroll) {
+                        if (abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                            isHorizontalSwipe = true
+                            hasMovedBeyondSlop = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            onDragStart?.invoke(dx)
+                            return true
+                        } else if (abs(dy) > touchSlop && abs(dy) >= abs(dx)) {
+                            isVerticalScroll = true
+                            hasMovedBeyondSlop = true
+                            return false
+                        }
+                    }
+                    return isHorizontalSwipe
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasTap = !isHorizontalSwipe && !isVerticalScroll && !hasMovedBeyondSlop
+                    recycleVelocityTracker()
+                    resetGestureFlags()
+                    if (wasTap) {
+                        onTapWithoutDrag?.invoke()
+                        return true
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    recycleVelocityTracker()
+                    resetGestureFlags()
+                    return false
+                }
+            }
+            return false
+        }
+
+        override fun onDetachedFromWindow() {
+            recycleVelocityTracker()
+            super.onDetachedFromWindow()
+        }
     }
 
     /** ScrollView capped at [maxHeightPx] so long flashcards scroll without overflowing. */
