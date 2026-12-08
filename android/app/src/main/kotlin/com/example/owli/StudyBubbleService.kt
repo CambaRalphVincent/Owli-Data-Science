@@ -32,14 +32,17 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -71,14 +74,19 @@ class StudyBubbleService : Service() {
 
     private var speechBubbleView: View? = null
     private var quizOverlayView: View? = null
+    private var quizScrimView: View? = null
+    private var quizCardShellView: FrameLayout? = null
+    private var quizContentView: LinearLayout? = null
     private var quizCardFaceView: View? = null
 
     private var dueCards: MutableList<CachedFlashcard> = mutableListOf()
     private var currentCardIndex: Int = 0
     private var isCardFlipped: Boolean = false
     private var isFlipping: Boolean = false
+    private var isAnimatingOverlay: Boolean = false
     private var activeNudgeBanner: String? = null
     private var previewOverride: Boolean = false
+    private var pendingBubbleReturnRunnable: Runnable? = null
 
     private var shieldEnabled: Boolean = false
     private var watchedPackages: Set<String> = emptySet()
@@ -125,7 +133,7 @@ class StudyBubbleService : Service() {
 
         when (action) {
             ACTION_REFRESH_DATA -> {
-                if (quizOverlayView != null) {
+                if (quizOverlayView != null && !isAnimatingOverlay) {
                     renderQuizOverlay()
                 }
             }
@@ -149,6 +157,7 @@ class StudyBubbleService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(shieldPollRunnable)
         mainHandler.removeCallbacks(speechAutoDismissRunnable)
+        cancelPendingBubbleReturn()
         removeSpeechBubble(clearPreviewIfIdle = false)
         removeQuizOverlay(clearPreviewIfIdle = false)
         removeBubbleView()
@@ -164,6 +173,7 @@ class StudyBubbleService : Service() {
     private fun handleForegroundStateChanged(inForeground: Boolean) {
         if (inForeground) {
             previewOverride = false
+            cancelPendingBubbleReturn()
             removeSpeechBubble(clearPreviewIfIdle = false)
             removeQuizOverlay(clearPreviewIfIdle = false)
             hideBubbleImmediately()
@@ -172,13 +182,20 @@ class StudyBubbleService : Service() {
         }
     }
 
+    private fun cancelPendingBubbleReturn() {
+        pendingBubbleReturnRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingBubbleReturnRunnable = null
+    }
+
     private fun hideBubbleImmediately() {
+        cancelPendingBubbleReturn()
         val view = bubbleView ?: return
         view.animate().cancel()
         view.visibility = View.GONE
     }
 
     private fun revealBubble(animate: Boolean) {
+        cancelPendingBubbleReturn()
         val view = bubbleView ?: return
         view.animate().cancel()
         if (!animate || view.visibility == View.VISIBLE) {
@@ -446,6 +463,7 @@ class StudyBubbleService : Service() {
 
         root.setOnTouchListener { _, event ->
             val currentParams = bubbleParams ?: return@setOnTouchListener false
+            if (isAnimatingOverlay) return@setOnTouchListener true
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = currentParams.x
@@ -479,6 +497,7 @@ class StudyBubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!isDragging) {
+                        if (isAnimatingOverlay) return@setOnTouchListener true
                         val hadSpeech = speechBubbleView != null
                         removeSpeechBubble(clearPreviewIfIdle = false)
                         if (hadSpeech) {
@@ -613,6 +632,7 @@ class StudyBubbleService : Service() {
             elevation = dp(8).toFloat()
             setPadding(dp(12), dp(10), dp(10), dp(10))
             setOnClickListener {
+                if (isAnimatingOverlay) return@setOnClickListener
                 removeSpeechBubble(clearPreviewIfIdle = false)
                 activeNudgeBanner = DEFAULT_QUIZ_NUDGE_MESSAGE
                 reloadStateFromPrefs()
@@ -753,8 +773,9 @@ class StudyBubbleService : Service() {
     // -------------------------------------------------------------------------
 
     private fun toggleQuizOverlay() {
+        if (isAnimatingOverlay) return
         if (quizOverlayView != null) {
-            removeQuizOverlay(clearPreviewIfIdle = true)
+            dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
         } else {
             reloadStateFromPrefs()
             isCardFlipped = false
@@ -763,27 +784,104 @@ class StudyBubbleService : Service() {
         }
     }
 
+    private fun getBubbleScreenCenter(): Pair<Float, Float> {
+        val view = bubbleView
+        val params = bubbleParams
+        val fallbackSize = dp(72).toFloat()
+        if (view != null && view.isAttachedToWindow && view.width > 0 && view.height > 0) {
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            val centerX = loc[0] + (view.width * view.scaleX) / 2f
+            val centerY = loc[1] + (view.height * view.scaleY) / 2f
+            return centerX to centerY
+        }
+        if (params != null) {
+            val w = if (view != null && view.width > 0) view.width.toFloat() else fallbackSize
+            val h = if (view != null && view.height > 0) view.height.toFloat() else fallbackSize
+            return (params.x + w / 2f) to (params.y + h / 2f)
+        }
+        val metrics = resources.displayMetrics
+        return (metrics.widthPixels / 2f) to (metrics.heightPixels / 2f)
+    }
+
     private fun showQuizOverlay() {
+        if (isAnimatingOverlay) return
         removeSpeechBubble(clearPreviewIfIdle = false)
         if (quizOverlayView != null) {
             renderQuizOverlay()
             return
         }
 
+        isAnimatingOverlay = true
+        cancelPendingBubbleReturn()
+
+        val (bubbleCenterX, bubbleCenterY) = getBubbleScreenCenter()
+
+        // Shrink and dissolve the floating Owli bubble before/as the card expands out of it.
+        val bubble = bubbleView
+        if (bubble != null && bubble.visibility == View.VISIBLE) {
+            bubble.animate().cancel()
+            bubble.animate()
+                .scaleX(0.65f)
+                .scaleY(0.65f)
+                .alpha(0f)
+                .setDuration(110L)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction {
+                    if (quizOverlayView != null) {
+                        bubble.visibility = View.INVISIBLE
+                    }
+                }
+                .start()
+        }
+
         val screenW = resources.displayMetrics.widthPixels
         val cardWidth = min(screenW - dp(32), dp(348))
 
         val params = WindowManager.LayoutParams(
-            cardWidth,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.CENTER
-            dimAmount = 0.50f
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
+
+        val overlayRoot = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    activeNudgeBanner = null
+                    dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val scrimView = View(this).apply {
+            setBackgroundColor(Color.argb(128, 12, 6, 30))
+            alpha = 0f
+            setOnClickListener {
+                activeNudgeBanner = null
+                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+            }
+        }
+        overlayRoot.addView(
+            scrimView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
 
         val shell = FrameLayout(this).apply {
             background = GradientDrawable(
@@ -799,6 +897,8 @@ class StudyBubbleService : Service() {
             elevation = dp(14).toFloat()
             clipChildren = true
             clipToPadding = false
+            isClickable = true
+            isFocusable = true
         }
 
         // Subtle top-right star/sparkle accent inside the Cosmic shell
@@ -824,30 +924,221 @@ class StudyBubbleService : Service() {
             ),
         )
 
-        quizOverlayView = shell
+        overlayRoot.addView(
+            shell,
+            FrameLayout.LayoutParams(
+                cardWidth,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
+
+        quizOverlayView = overlayRoot
+        quizScrimView = scrimView
+        quizCardShellView = shell
+        quizContentView = contentColumn
         renderQuizOverlay()
 
         shell.alpha = 0f
-        shell.scaleX = 0.92f
-        shell.scaleY = 0.92f
+        contentColumn.alpha = 0f
         try {
-            windowManager.addView(shell, params)
-            shell.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(200L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
+            windowManager.addView(overlayRoot, params)
         } catch (_: Exception) {
             quizOverlayView = null
+            quizScrimView = null
+            quizCardShellView = null
+            quizContentView = null
             quizCardFaceView = null
+            isAnimatingOverlay = false
+            if (!isAppInForeground) {
+                revealBubble(animate = false)
+            }
+            return
         }
+
+        shell.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (shell.viewTreeObserver.isAlive) {
+                        shell.viewTreeObserver.removeOnPreDrawListener(this)
+                    }
+                    if (quizOverlayView !== overlayRoot) {
+                        return true
+                    }
+
+                    val metrics = resources.displayMetrics
+                    val cardCenterX: Float
+                    val cardCenterY: Float
+                    if (shell.width > 0 && shell.height > 0) {
+                        val cardLoc = IntArray(2)
+                        shell.getLocationOnScreen(cardLoc)
+                        cardCenterX = cardLoc[0] + shell.width / 2f
+                        cardCenterY = cardLoc[1] + shell.height / 2f
+                        shell.pivotX = shell.width / 2f
+                        shell.pivotY = shell.height / 2f
+                    } else {
+                        cardCenterX = metrics.widthPixels / 2f
+                        cardCenterY = metrics.heightPixels / 2f
+                    }
+
+                    shell.translationX = bubbleCenterX - cardCenterX
+                    shell.translationY = bubbleCenterY - cardCenterY
+                    shell.scaleX = 0.22f
+                    shell.scaleY = 0.22f
+                    shell.alpha = 0f
+
+                    scrimView.animate()
+                        .alpha(1f)
+                        .setDuration(220L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .start()
+
+                    shell.animate()
+                        .translationX(0f)
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(260L)
+                        .setInterpolator(PathInterpolator(0.2f, 0.9f, 0.25f, 1.05f))
+                        .withEndAction {
+                            if (quizOverlayView === overlayRoot) {
+                                isAnimatingOverlay = false
+                            }
+                        }
+                        .start()
+
+                    contentColumn.alpha = 0f
+                    contentColumn.animate()
+                        .alpha(1f)
+                        .setStartDelay(70L)
+                        .setDuration(160L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .start()
+
+                    return true
+                }
+            },
+        )
+    }
+
+    private fun dismissQuizOverlayAnimated(clearPreviewIfIdle: Boolean) {
+        if (isAnimatingOverlay) return
+        val overlayRoot = quizOverlayView ?: return
+        val shell = quizCardShellView
+        if (shell == null) {
+            removeQuizOverlay(clearPreviewIfIdle)
+            return
+        }
+
+        isAnimatingOverlay = true
+        cancelPendingBubbleReturn()
+        quizCardFaceView?.animate()?.cancel()
+        isFlipping = false
+
+        val scrimView = quizScrimView
+        val contentColumn = quizContentView
+        shell.animate().cancel()
+        scrimView?.animate()?.cancel()
+        contentColumn?.animate()?.cancel()
+
+        val (bubbleCenterX, bubbleCenterY) = getBubbleScreenCenter()
+        val metrics = resources.displayMetrics
+        val cardCenterX: Float
+        val cardCenterY: Float
+        if (shell.width > 0 && shell.height > 0) {
+            val cardLoc = IntArray(2)
+            shell.getLocationOnScreen(cardLoc)
+            cardCenterX = cardLoc[0] + shell.width / 2f
+            cardCenterY = cardLoc[1] + shell.height / 2f
+            shell.pivotX = shell.width / 2f
+            shell.pivotY = shell.height / 2f
+        } else {
+            cardCenterX = metrics.widthPixels / 2f
+            cardCenterY = metrics.heightPixels / 2f
+        }
+
+        val deltaX = bubbleCenterX - cardCenterX
+        val deltaY = bubbleCenterY - cardCenterY
+
+        contentColumn?.animate()
+            ?.alpha(0f)
+            ?.setStartDelay(0L)
+            ?.setDuration(100L)
+            ?.setInterpolator(AccelerateInterpolator())
+            ?.start()
+
+        scrimView?.animate()
+            ?.alpha(0f)
+            ?.setDuration(180L)
+            ?.setInterpolator(AccelerateInterpolator())
+            ?.start()
+
+        val returnRunnable = Runnable {
+            pendingBubbleReturnRunnable = null
+            val bubble = bubbleView
+            if (bubble != null && !isAppInForeground) {
+                bubble.animate().cancel()
+                bubble.visibility = View.VISIBLE
+                bubble.alpha = 0f
+                bubble.scaleX = 0.72f
+                bubble.scaleY = 0.72f
+                bubble.animate()
+                    .alpha(1f)
+                    .scaleX(1.06f)
+                    .scaleY(1.06f)
+                    .setDuration(115L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        if (bubbleView === bubble && bubble.visibility == View.VISIBLE) {
+                            bubble.animate()
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .setDuration(65L)
+                                .setInterpolator(DecelerateInterpolator())
+                                .start()
+                        }
+                    }
+                    .start()
+            }
+        }
+        pendingBubbleReturnRunnable = returnRunnable
+        mainHandler.postDelayed(returnRunnable, 120L)
+
+        shell.animate()
+            .translationX(deltaX)
+            .translationY(deltaY)
+            .scaleX(0.22f)
+            .scaleY(0.22f)
+            .alpha(0f)
+            .setDuration(200L)
+            .setInterpolator(AccelerateInterpolator(1.3f))
+            .withEndAction {
+                if (quizOverlayView === overlayRoot) {
+                    quizOverlayView = null
+                    quizScrimView = null
+                    quizCardShellView = null
+                    quizContentView = null
+                    quizCardFaceView = null
+                    isFlipping = false
+                    try {
+                        windowManager.removeView(overlayRoot)
+                    } catch (_: Exception) {
+                    }
+                }
+                isAnimatingOverlay = false
+                if (clearPreviewIfIdle && speechBubbleView == null && previewOverride && isAppInForeground) {
+                    previewOverride = false
+                    hideBubbleImmediately()
+                }
+            }
+            .start()
     }
 
     private fun renderQuizOverlay() {
-        val shell = quizOverlayView as? FrameLayout ?: return
-        val root = shell.findViewById<LinearLayout>(QUIZ_CONTENT_VIEW_ID) ?: return
+        val root = quizContentView
+            ?: quizCardShellView?.findViewById(QUIZ_CONTENT_VIEW_ID)
+            ?: return
         root.removeAllViews()
         quizCardFaceView = null
 
@@ -962,7 +1253,7 @@ class StudyBubbleService : Service() {
             }
             setOnClickListener {
                 activeNudgeBanner = null
-                removeQuizOverlay(clearPreviewIfIdle = true)
+                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
             }
         }
         headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
@@ -1024,7 +1315,7 @@ class StudyBubbleService : Service() {
                 endColor = Color.parseColor("#6D28D9"),
             ) {
                 activeNudgeBanner = null
-                removeQuizOverlay(clearPreviewIfIdle = true)
+                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
             }
             root.addView(
                 doneBtn,
@@ -1292,7 +1583,7 @@ class StudyBubbleService : Service() {
     private fun checkDoomscrollShield() {
         if (isAppInForeground) return
         if (!shieldEnabled || watchedPackages.isEmpty()) return
-        if (quizOverlayView != null || speechBubbleView != null) return
+        if (quizOverlayView != null || speechBubbleView != null || isAnimatingOverlay) return
         if (dueCards.isEmpty()) return
         if (!hasUsageAccessPermission(this)) return
 
@@ -1359,16 +1650,40 @@ class StudyBubbleService : Service() {
     }
 
     private fun removeQuizOverlay(clearPreviewIfIdle: Boolean) {
-        val view = quizOverlayView
+        cancelPendingBubbleReturn()
+        val overlayRoot = quizOverlayView
+        val scrimView = quizScrimView
+        val shell = quizCardShellView
+        val contentColumn = quizContentView
+        val cardFace = quizCardFaceView
+
         quizOverlayView = null
+        quizScrimView = null
+        quizCardShellView = null
+        quizContentView = null
         quizCardFaceView = null
         isFlipping = false
-        if (view != null) {
-            view.animate().cancel()
+        isAnimatingOverlay = false
+
+        cardFace?.animate()?.cancel()
+        contentColumn?.animate()?.cancel()
+        shell?.animate()?.cancel()
+        scrimView?.animate()?.cancel()
+        overlayRoot?.animate()?.cancel()
+
+        if (overlayRoot != null) {
             try {
-                windowManager.removeView(view)
+                windowManager.removeView(overlayRoot)
             } catch (_: Exception) {
             }
+        }
+        val bubble = bubbleView
+        if (!isAppInForeground && bubble != null && bubble.visibility == View.INVISIBLE) {
+            bubble.animate().cancel()
+            bubble.visibility = View.VISIBLE
+            bubble.alpha = 1f
+            bubble.scaleX = 1f
+            bubble.scaleY = 1f
         }
         if (clearPreviewIfIdle && speechBubbleView == null && previewOverride && isAppInForeground) {
             previewOverride = false
