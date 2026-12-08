@@ -3,28 +3,32 @@
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'cosmic_background.dart';
+import 'cosmic_motion.dart';
 import 'owli_mascot_badge.dart';
 
 /// Crisp Cosmic Purple animated launch intro overlaid above the app's root
-/// [child] while Flutter renders its first frames.
+/// [child] from frame 1 over `#2B1760` while Flutter renders its initial view.
 ///
-/// Plays a finite `1150ms` sequence (Owli mascot spring-in -> cosmic glow &
-/// `"Owli"` wordmark fade-up -> smooth scale-fade reveal) and then completely
-/// unmounts itself from the widget tree so zero overhead or hit-test blocking
-/// remains. Respects reduced motion (`MediaQuery.disableAnimations`) and
-/// settles cleanly under `pumpAndSettle()` in widget tests.
+/// Plays a finite `1150ms` sequence (Owli mascot spring-in -> cosmic glow,
+/// orbital rings & `"Owli"` wordmark fade-up -> smooth scale-fade reveal) and
+/// then completely unmounts itself from the widget tree so zero overhead or
+/// hit-test blocking remains. Enabled on real devices/emulators and skipped in
+/// `TestWidgetsFlutterBinding` unless [enabled] is explicitly `true`.
 class CosmicSplashOverlay extends StatefulWidget {
   const CosmicSplashOverlay({
     super.key,
     required this.child,
     this.duration = const Duration(milliseconds: 1150),
-    this.enabled = true,
+    this.enabled,
     this.onCompleted,
   });
 
   final Widget child;
   final Duration duration;
-  final bool enabled;
+
+  /// Optional override controlling whether the splash intro plays. Defaults to
+  /// `true` on real devices/emulators and `false` inside widget tests.
+  final bool? enabled;
   final VoidCallback? onCompleted;
 
   @override
@@ -47,7 +51,8 @@ class _CosmicSplashOverlayState extends State<CosmicSplashOverlay>
   @override
   void initState() {
     super.initState();
-    _dismissed = !widget.enabled;
+    final bool shouldEnable = widget.enabled ?? !isRunningInFlutterTest;
+    _dismissed = !shouldEnable;
 
     _controller = AnimationController(
       vsync: this,

@@ -13,7 +13,7 @@ void main() {
 
   group('CosmicSplashOverlay', () {
     testWidgets(
-      'displays Cosmic Owli intro, settles cleanly, unmounts itself, and leaves child interactive',
+      'displays Cosmic Owli intro over #2B1760 on frame 1, settles cleanly, unmounts itself, and leaves child interactive',
       (WidgetTester tester) async {
         bool completed = false;
         bool childTapped = false;
@@ -22,6 +22,7 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             home: CosmicSplashOverlay(
+              enabled: true,
               onCompleted: () => completed = true,
               child: Scaffold(
                 body: Center(
@@ -35,12 +36,14 @@ void main() {
           ),
         );
 
-        // Mid-intro: splash overlay and Owli branding are visible.
-        await tester.pump(const Duration(milliseconds: 500));
+        // Frame 1 immediately paints opaque cosmic backdrop over #2B1760.
         expect(
           find.byKey(const ValueKey('cosmic_splash_overlay')),
           findsOneWidget,
         );
+
+        // Mid-intro: splash overlay and Owli branding are visible.
+        await tester.pump(const Duration(milliseconds: 500));
         expect(find.text('Owli'), findsOneWidget);
         expect(find.text('Study smarter under the stars'), findsOneWidget);
         expect(find.byType(OwliMascotBadge), findsOneWidget);
@@ -72,6 +75,7 @@ void main() {
             child: MaterialApp(
               theme: AppTheme.light,
               home: CosmicSplashOverlay(
+                enabled: true,
                 onCompleted: () => completed = true,
                 child: const Scaffold(body: Text('Main App Ready')),
               ),
@@ -90,16 +94,11 @@ void main() {
     );
 
     testWidgets(
-      'ShellPreviewApp plays CosmicSplashOverlay and settles into AppShell',
+      'ShellPreviewApp skips splash by default inside widget tests and mounts AppShell directly',
       (WidgetTester tester) async {
         await tester.pumpWidget(const ShellPreviewApp());
-        await tester.pump(const Duration(milliseconds: 350));
-        expect(
-          find.byKey(const ValueKey('cosmic_splash_overlay')),
-          findsOneWidget,
-        );
-
         await tester.pumpAndSettle();
+
         expect(
           find.byKey(const ValueKey('cosmic_splash_overlay')),
           findsNothing,
