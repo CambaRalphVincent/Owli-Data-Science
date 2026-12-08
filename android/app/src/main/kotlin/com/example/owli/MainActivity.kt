@@ -30,6 +30,16 @@ class MainActivity : FlutterActivity() {
         captureProcessText(intent, notifyFlutter = false)
     }
 
+    override fun onResume() {
+        super.onResume()
+        StudyBubbleService.setAppInForeground(this, true)
+    }
+
+    override fun onPause() {
+        StudyBubbleService.setAppInForeground(this, false)
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

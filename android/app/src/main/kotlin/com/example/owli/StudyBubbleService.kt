@@ -12,8 +12,13 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -31,7 +36,9 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -55,14 +62,22 @@ class StudyBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private var owliMascotBitmap: Bitmap? = null
+
     private var bubbleView: View? = null
+    private var dueBadgeView: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+
+    private var speechBubbleView: View? = null
     private var quizOverlayView: View? = null
+    private var quizCardFaceView: View? = null
 
     private var dueCards: MutableList<CachedFlashcard> = mutableListOf()
     private var currentCardIndex: Int = 0
     private var isCardFlipped: Boolean = false
+    private var isFlipping: Boolean = false
     private var activeNudgeBanner: String? = null
+    private var previewOverride: Boolean = false
 
     private var shieldEnabled: Boolean = false
     private var watchedPackages: Set<String> = emptySet()
@@ -75,11 +90,17 @@ class StudyBubbleService : Service() {
         }
     }
 
+    private val speechAutoDismissRunnable = Runnable {
+        removeSpeechBubble(clearPreviewIfIdle = true)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        owliMascotBitmap = loadOwliMascotBitmap()
+        activeInstance = this
         isRunning = true
     }
 
@@ -98,6 +119,7 @@ class StudyBubbleService : Service() {
         startForegroundNotification()
         reloadStateFromPrefs()
         ensureBubbleVisible()
+        updateDueCountBadge()
         restartShieldPoller()
 
         when (action) {
@@ -107,9 +129,16 @@ class StudyBubbleService : Service() {
                 }
             }
             ACTION_TRIGGER_TEST_NUDGE -> {
-                activeNudgeBanner = DEFAULT_NUDGE_MESSAGE
-                isCardFlipped = false
-                showQuizOverlay()
+                previewOverride = true
+                revealBubble(animate = true)
+                showSpeechBubble(DEFAULT_SPEECH_NUDGE_MESSAGE)
+            }
+            else -> {
+                if (isAppInForeground && !previewOverride) {
+                    hideBubbleImmediately()
+                } else {
+                    revealBubble(animate = false)
+                }
             }
         }
 
@@ -118,10 +147,77 @@ class StudyBubbleService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(shieldPollRunnable)
-        removeQuizOverlay()
+        mainHandler.removeCallbacks(speechAutoDismissRunnable)
+        removeSpeechBubble(clearPreviewIfIdle = false)
+        removeQuizOverlay(clearPreviewIfIdle = false)
         removeBubbleView()
+        owliMascotBitmap?.recycle()
+        owliMascotBitmap = null
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         isRunning = false
         super.onDestroy()
+    }
+
+    private fun handleForegroundStateChanged(inForeground: Boolean) {
+        if (inForeground) {
+            previewOverride = false
+            removeSpeechBubble(clearPreviewIfIdle = false)
+            removeQuizOverlay(clearPreviewIfIdle = false)
+            hideBubbleImmediately()
+        } else {
+            revealBubble(animate = true)
+        }
+    }
+
+    private fun hideBubbleImmediately() {
+        val view = bubbleView ?: return
+        view.animate().cancel()
+        view.visibility = View.GONE
+    }
+
+    private fun revealBubble(animate: Boolean) {
+        val view = bubbleView ?: return
+        view.animate().cancel()
+        if (!animate || view.visibility == View.VISIBLE) {
+            view.visibility = View.VISIBLE
+            view.alpha = 1f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            return
+        }
+        view.visibility = View.VISIBLE
+        view.alpha = 0f
+        view.scaleX = 0.72f
+        view.scaleY = 0.72f
+        view.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(220L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun loadOwliMascotBitmap(): Bitmap? {
+        return try {
+            assets.open(OWLI_ASSET_PATH).use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun bindMascotImage(imageView: ImageView) {
+        val mascot = owliMascotBitmap
+        if (mascot != null && !mascot.isRecycled) {
+            imageView.setImageBitmap(mascot)
+            return
+        }
+        val fgId = resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
+        imageView.setImageResource(if (fgId != 0) fgId else R.mipmap.ic_launcher)
     }
 
     private fun startForegroundNotification() {
@@ -243,36 +339,50 @@ class StudyBubbleService : Service() {
     private fun ensureBubbleVisible() {
         if (bubbleView != null) return
 
-        val bubbleSizePx = dp(60)
+        val orbSizePx = dp(64)
+        val windowSizePx = dp(72)
         val metrics = resources.displayMetrics
-        val marginPx = dp(12)
+        val marginPx = dp(10)
 
         val params = WindowManager.LayoutParams(
-            bubbleSizePx,
-            bubbleSizePx,
+            windowSizePx,
+            windowSizePx,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = metrics.widthPixels - bubbleSizePx - marginPx
+            x = metrics.widthPixels - windowSizePx - marginPx
             y = (metrics.heightPixels * 0.28f).toInt()
         }
 
-        val container = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
+        val root = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            visibility = if (isAppInForeground && !previewOverride) View.GONE else View.VISIBLE
+        }
+
+        // Polished 64dp Cosmic Purple gradient orb with 2.5dp luminous gold rim
+        val orbContainer = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.parseColor("#8B3DFF"),
+                    Color.parseColor("#4A269B"),
+                    Color.parseColor("#2B1760"),
+                ),
+            ).apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#4A269B"))
-                setStroke(dp(3), Color.parseColor("#F5B041"))
+                setStroke(dpf(2.5f), Color.parseColor("#F5B041"))
             }
             elevation = dp(8).toFloat()
-            val pad = dp(8)
-            setPadding(pad, pad, pad, pad)
+            val inset = dpf(2.5f)
+            setPadding(inset, inset, inset, inset)
         }
 
         val iconView = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
+            bindMascotImage(this)
             scaleType = ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
@@ -281,13 +391,50 @@ class StudyBubbleService : Service() {
                 }
             }
         }
-        container.addView(
+        orbContainer.addView(
             iconView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
             ),
         )
+
+        root.addView(
+            orbContainer,
+            FrameLayout.LayoutParams(orbSizePx, orbSizePx, Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = dp(2)
+                bottomMargin = dp(2)
+            },
+        )
+
+        // Compact warm-gold due-card count badge at top-right
+        val badge = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#241152"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.parseColor("#F5B041"))
+                setStroke(dpf(1.5f), Color.parseColor("#2B1760"))
+            }
+            elevation = dp(10).toFloat()
+            minWidth = dp(22)
+            setPadding(dp(5), 0, dp(5), 0)
+            visibility = View.GONE
+        }
+        root.addView(
+            badge,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                dp(22),
+                Gravity.TOP or Gravity.END,
+            ).apply {
+                topMargin = dp(1)
+                marginEnd = dp(1)
+            },
+        )
+        dueBadgeView = badge
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var initialX = 0
@@ -296,7 +443,7 @@ class StudyBubbleService : Service() {
         var initialTouchY = 0f
         var isDragging = false
 
-        container.setOnTouchListener { _, event ->
+        root.setOnTouchListener { _, event ->
             val currentParams = bubbleParams ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -312,14 +459,18 @@ class StudyBubbleService : Service() {
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         isDragging = true
+                        removeSpeechBubble(clearPreviewIfIdle = false)
                     }
                     if (isDragging) {
                         val screenW = resources.displayMetrics.widthPixels
                         val screenH = resources.displayMetrics.heightPixels
-                        currentParams.x = (initialX + dx).coerceIn(0, screenW - bubbleSizePx)
-                        currentParams.y = (initialY + dy).coerceIn(dp(24), screenH - bubbleSizePx - dp(48))
+                        currentParams.x = (initialX + dx).coerceIn(0, screenW - windowSizePx)
+                        currentParams.y = (initialY + dy).coerceIn(
+                            dp(24),
+                            screenH - windowSizePx - dp(48),
+                        )
                         try {
-                            windowManager.updateViewLayout(container, currentParams)
+                            windowManager.updateViewLayout(root, currentParams)
                         } catch (_: Exception) {
                         }
                     }
@@ -327,10 +478,19 @@ class StudyBubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!isDragging) {
-                        activeNudgeBanner = null
-                        toggleQuizOverlay()
+                        val hadSpeech = speechBubbleView != null
+                        removeSpeechBubble(clearPreviewIfIdle = false)
+                        if (hadSpeech) {
+                            activeNudgeBanner = DEFAULT_QUIZ_NUDGE_MESSAGE
+                            reloadStateFromPrefs()
+                            isCardFlipped = false
+                            showQuizOverlay()
+                        } else {
+                            activeNudgeBanner = null
+                            toggleQuizOverlay()
+                        }
                     } else {
-                        snapBubbleToEdge(container, currentParams, bubbleSizePx)
+                        snapBubbleToEdge(root, currentParams, windowSizePx)
                     }
                     true
                 }
@@ -338,28 +498,40 @@ class StudyBubbleService : Service() {
             }
         }
 
-        bubbleView = container
+        bubbleView = root
         bubbleParams = params
         try {
-            windowManager.addView(container, params)
+            windowManager.addView(root, params)
         } catch (_: Exception) {
             bubbleView = null
             bubbleParams = null
+            dueBadgeView = null
+        }
+    }
+
+    private fun updateDueCountBadge() {
+        val badge = dueBadgeView ?: return
+        val count = dueCards.size
+        if (count <= 0) {
+            badge.visibility = View.GONE
+        } else {
+            badge.text = if (count > 99) "99+" else count.toString()
+            badge.visibility = View.VISIBLE
         }
     }
 
     private fun snapBubbleToEdge(
         view: View,
         params: WindowManager.LayoutParams,
-        bubbleSizePx: Int,
+        windowSizePx: Int,
     ) {
         val screenW = resources.displayMetrics.widthPixels
-        val marginPx = dp(12)
-        val centerX = params.x + (bubbleSizePx / 2)
+        val marginPx = dp(10)
+        val centerX = params.x + (windowSizePx / 2)
         val targetX = if (centerX < screenW / 2) {
             marginPx
         } else {
-            screenW - bubbleSizePx - marginPx
+            screenW - windowSizePx - marginPx
         }
 
         val animator = ValueAnimator.ofInt(params.x, targetX).apply {
@@ -378,24 +550,227 @@ class StudyBubbleService : Service() {
         animator.start()
     }
 
+    // -------------------------------------------------------------------------
+    // Cosmic Speech-Bubble Tooltip Nudge (anchored to the Owli bubble)
+    // -------------------------------------------------------------------------
+
+    private fun showSpeechBubble(message: String) {
+        removeSpeechBubble(clearPreviewIfIdle = false)
+        val anchor = bubbleParams ?: return
+        val metrics = resources.displayMetrics
+        val screenW = metrics.widthPixels
+        val screenH = metrics.heightPixels
+        val bubbleWindowPx = dp(72)
+        val isDockedRight = (anchor.x + bubbleWindowPx / 2) >= (screenW / 2)
+
+        val tooltipWidth = min(dp(236), screenW - bubbleWindowPx - dp(20))
+        val targetX = if (isDockedRight) {
+            (anchor.x - tooltipWidth - dp(2)).coerceAtLeast(dp(8))
+        } else {
+            (anchor.x + bubbleWindowPx + dp(2)).coerceAtMost(screenW - tooltipWidth - dp(8))
+        }
+        val targetY = (anchor.y + dp(2)).coerceIn(dp(28), screenH - dp(128))
+
+        val params = WindowManager.LayoutParams(
+            tooltipWidth,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = targetX
+            y = targetY
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val pointerView = TrianglePointerView(this, pointsRight = isDockedRight).apply {
+            elevation = dp(8).toFloat()
+            translationX = if (isDockedRight) -dpf(1.5f).toFloat() else dpf(1.5f).toFloat()
+        }
+        val pointerLp = LinearLayout.LayoutParams(dp(10), dp(18))
+
+        val bubbleCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#FFFDF7"),
+                    Color.parseColor("#FEF3D6"),
+                ),
+            ).apply {
+                cornerRadius = dp(18).toFloat()
+                setStroke(dpf(1.5f), Color.parseColor("#F5B041"))
+            }
+            elevation = dp(8).toFloat()
+            setPadding(dp(12), dp(10), dp(10), dp(10))
+            setOnClickListener {
+                removeSpeechBubble(clearPreviewIfIdle = false)
+                activeNudgeBanner = DEFAULT_QUIZ_NUDGE_MESSAGE
+                reloadStateFromPrefs()
+                isCardFlipped = false
+                showQuizOverlay()
+            }
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+
+        val messageView = TextView(this).apply {
+            text = message
+            setTextColor(Color.parseColor("#241152"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            setLineSpacing(0f, 1.15f)
+        }
+        topRow.addView(
+            messageView,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            },
+        )
+
+        val dismissBtn = TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#6E4508"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(52, 245, 176, 65))
+            }
+            setOnClickListener {
+                removeSpeechBubble(clearPreviewIfIdle = true)
+            }
+        }
+        topRow.addView(dismissBtn, LinearLayout.LayoutParams(dp(22), dp(22)))
+        bubbleCard.addView(
+            topRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val reviewPill = TextView(this).apply {
+            text = "Review"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#8B3DFF"),
+                    Color.parseColor("#6D28D9"),
+                ),
+            ).apply {
+                cornerRadius = dp(999).toFloat()
+            }
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        footerRow.addView(reviewPill)
+
+        val hintLabel = TextView(this).apply {
+            text = if (dueCards.isNotEmpty()) "${dueCards.size} due ready" else "Quick quiz"
+            setTextColor(Color.parseColor("#6E4508"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+        }
+        footerRow.addView(hintLabel)
+        bubbleCard.addView(footerRow)
+
+        val cardLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        if (isDockedRight) {
+            container.addView(bubbleCard, cardLp)
+            container.addView(pointerView, pointerLp)
+        } else {
+            container.addView(pointerView, pointerLp)
+            container.addView(bubbleCard, cardLp)
+        }
+
+        // Slide & scale out from the Owli bubble
+        container.pivotX = if (isDockedRight) tooltipWidth.toFloat() else 0f
+        container.pivotY = dp(24).toFloat()
+        container.alpha = 0f
+        container.scaleX = 0.72f
+        container.scaleY = 0.72f
+        container.translationX = if (isDockedRight) dp(14).toFloat() else -dp(14).toFloat()
+
+        speechBubbleView = container
+        try {
+            windowManager.addView(container, params)
+            container.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .setDuration(220L)
+                .setInterpolator(OvershootInterpolator(1.08f))
+                .start()
+            mainHandler.removeCallbacks(speechAutoDismissRunnable)
+            mainHandler.postDelayed(speechAutoDismissRunnable, SPEECH_AUTO_DISMISS_MS)
+        } catch (_: Exception) {
+            speechBubbleView = null
+        }
+    }
+
+    private fun removeSpeechBubble(clearPreviewIfIdle: Boolean) {
+        mainHandler.removeCallbacks(speechAutoDismissRunnable)
+        val view = speechBubbleView
+        speechBubbleView = null
+        if (view != null) {
+            view.animate().cancel()
+            try {
+                windowManager.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        if (clearPreviewIfIdle && quizOverlayView == null && previewOverride && isAppInForeground) {
+            previewOverride = false
+            hideBubbleImmediately()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Redesigned CosmicCard Flashcard Quiz Overlay
+    // -------------------------------------------------------------------------
+
     private fun toggleQuizOverlay() {
         if (quizOverlayView != null) {
-            removeQuizOverlay()
+            removeQuizOverlay(clearPreviewIfIdle = true)
         } else {
             reloadStateFromPrefs()
             isCardFlipped = false
+            isFlipping = false
             showQuizOverlay()
         }
     }
 
     private fun showQuizOverlay() {
+        removeSpeechBubble(clearPreviewIfIdle = false)
         if (quizOverlayView != null) {
             renderQuizOverlay()
             return
         }
 
         val screenW = resources.displayMetrics.widthPixels
-        val cardWidth = min(screenW - dp(36), dp(340))
+        val cardWidth = min(screenW - dp(32), dp(348))
 
         val params = WindowManager.LayoutParams(
             cardWidth,
@@ -406,75 +781,141 @@ class StudyBubbleService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.CENTER
-            dimAmount = 0.45f
+            dimAmount = 0.50f
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val shell = FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
                     Color.parseColor("#3B2378"),
-                    Color.parseColor("#2B1760"),
+                    Color.parseColor("#1E0F47"),
                 ),
             ).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(2), Color.parseColor("#9F5FF3"))
+                cornerRadius = dp(26).toFloat()
+                setStroke(dpf(1.5f), Color.argb(185, 159, 95, 243))
             }
-            val pad = dp(18)
-            setPadding(pad, pad, pad, pad)
-            elevation = dp(12).toFloat()
+            elevation = dp(14).toFloat()
+            clipChildren = true
+            clipToPadding = false
         }
 
-        quizOverlayView = root
+        // Subtle top-right star/sparkle accent inside the Cosmic shell
+        val sparkleAccent = CosmicSparkleAccentView(this)
+        shell.addView(
+            sparkleAccent,
+            FrameLayout.LayoutParams(dp(72), dp(48), Gravity.TOP or Gravity.END),
+        )
+
+        val contentColumn = LinearLayout(this).apply {
+            id = QUIZ_CONTENT_VIEW_ID
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            val pad = dp(18)
+            setPadding(pad, pad, pad, pad)
+        }
+        shell.addView(
+            contentColumn,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        quizOverlayView = shell
         renderQuizOverlay()
 
+        shell.alpha = 0f
+        shell.scaleX = 0.92f
+        shell.scaleY = 0.92f
         try {
-            windowManager.addView(root, params)
+            windowManager.addView(shell, params)
+            shell.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(200L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
         } catch (_: Exception) {
             quizOverlayView = null
+            quizCardFaceView = null
         }
     }
 
     private fun renderQuizOverlay() {
-        val root = quizOverlayView as? LinearLayout ?: return
+        val shell = quizOverlayView as? FrameLayout ?: return
+        val root = shell.findViewById<LinearLayout>(QUIZ_CONTENT_VIEW_ID) ?: return
         root.removeAllViews()
+        quizCardFaceView = null
 
-        // Optional Doomscroll Shield gentle nudge banner
         val nudge = activeNudgeBanner
         if (!nudge.isNullOrBlank()) {
             val banner = TextView(this).apply {
                 text = nudge
                 setTextColor(Color.parseColor("#6E4508"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTypeface(null, Typeface.BOLD)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(14).toFloat()
                     setColor(Color.parseColor("#FEF3D6"))
+                    setStroke(dp(1), Color.argb(120, 245, 176, 65))
                 }
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(dp(12), dp(7), dp(12), dp(7))
             }
-            val bannerLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                bottomMargin = dp(12)
-            }
-            root.addView(banner, bannerLp)
+            root.addView(
+                banner,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) },
+            )
         }
 
         val currentCard = dueCards.getOrNull(currentCardIndex)
 
-        // Header row: Deck title + close button
+        // Header Row: 28dp Owli avatar + Deck Title + translucent lavender counter pill + ✕
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val avatarFrame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#4A269B"))
+                setStroke(dpf(1.5f), Color.parseColor("#F5B041"))
+            }
+            val pad = dpf(1.5f)
+            setPadding(pad, pad, pad, pad)
+        }
+        val avatarImage = ImageView(this).apply {
+            bindMascotImage(this)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+        }
+        avatarFrame.addView(
+            avatarImage,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        headerRow.addView(
+            avatarFrame,
+            LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) },
+        )
+
         val deckTitleView = TextView(this).apply {
             text = currentCard?.deckTitle ?: "Owli Study Bubble"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -485,29 +926,42 @@ class StudyBubbleService : Service() {
         )
 
         if (dueCards.isNotEmpty()) {
-            val counterView = TextView(this).apply {
+            val counterPill = TextView(this).apply {
                 text = "${currentCardIndex + 1} / ${dueCards.size}"
-                setTextColor(Color.parseColor("#E2D4FF"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Color.parseColor("#F4EFFD"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(8), 0, dp(8), 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(999).toFloat()
+                    setColor(Color.argb(60, 226, 212, 255))
+                }
+                setPadding(dp(10), dp(4), dp(10), dp(4))
             }
-            headerRow.addView(counterView)
+            headerRow.addView(
+                counterPill,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    marginStart = dp(6)
+                    marginEnd = dp(8)
+                },
+            )
         }
 
         val closeBtn = TextView(this).apply {
             text = "✕"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setTypeface(null, Typeface.BOLD)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#5B32B4"))
+                setColor(Color.argb(85, 159, 95, 243))
             }
             setOnClickListener {
                 activeNudgeBanner = null
-                removeQuizOverlay()
+                removeQuizOverlay(clearPreviewIfIdle = true)
             }
         }
         headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
@@ -516,68 +970,118 @@ class StudyBubbleService : Service() {
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) },
+            ).apply { bottomMargin = dp(14) },
         )
 
-        // Flashcard white face container
-        val cardSurface = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.WHITE)
-            }
-            setPadding(dp(16), dp(14), dp(16), dp(16))
+        // Stacked Flashcard Surface: lavender back-plate peeking behind white card
+        val stackedCardFrame = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
         }
 
+        val backPlate = View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(Color.argb(214, 200, 178, 250)) // #C8B2FA
+            }
+        }
+        stackedCardFrame.addView(
+            backPlate,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ).apply {
+                marginStart = dp(10)
+                marginEnd = dp(10)
+                topMargin = dp(10)
+            },
+        )
+
+        val cardFace = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(Color.WHITE)
+            }
+            elevation = dp(6).toFloat()
+            val pad = dp(20)
+            setPadding(pad, pad, pad, pad)
+            minimumHeight = dp(128)
+            cameraDistance = 8000f * resources.displayMetrics.density
+        }
+        quizCardFaceView = cardFace
+
         if (currentCard == null) {
+            val emptyPill = makeSidePill(
+                label = "ALL CAUGHT UP",
+                bgColor = Color.parseColor("#E6F9F2"),
+                textColor = Color.parseColor("#047857"),
+            )
+            cardFace.addView(emptyPill)
+
             val emptyTitle = TextView(this).apply {
-                text = "All caught up!"
+                text = "Nice work! You finished your synced cards."
                 setTextColor(Color.parseColor("#241152"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(10), 0, 0)
             }
             val emptyBody = TextView(this).apply {
-                text = "Open Owli to sync more flashcards for quick floating reviews."
+                text = "Open Owli anytime to sync more due flashcards into your floating bubble."
                 setTextColor(Color.parseColor("#4E3D75"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 setPadding(0, dp(6), 0, 0)
             }
-            cardSurface.addView(emptyTitle)
-            cardSurface.addView(emptyBody)
+            cardFace.addView(emptyTitle)
+            cardFace.addView(emptyBody)
+
+            stackedCardFrame.addView(
+                cardFace,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(8) },
+            )
             root.addView(
-                cardSurface,
+                stackedCardFrame,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(12) },
+                ).apply { bottomMargin = dp(14) },
             )
 
-            val doneBtn = makePillButton(
+            val doneBtn = makeGradientPillButton(
                 label = "Close",
-                bgColor = Color.parseColor("#7C2AE8"),
-                textColor = Color.WHITE,
+                startColor = Color.parseColor("#8B3DFF"),
+                endColor = Color.parseColor("#6D28D9"),
             ) {
                 activeNudgeBanner = null
-                removeQuizOverlay()
+                removeQuizOverlay(clearPreviewIfIdle = true)
             }
             root.addView(
                 doneBtn,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(44),
+                    dp(46),
                 ),
             )
             return
         }
 
-        val sideLabel = TextView(this).apply {
-            text = if (isCardFlipped) "BACK · ANSWER" else "FRONT · QUESTION"
-            setTextColor(Color.parseColor("#7C2AE8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTypeface(null, Typeface.BOLD)
-            letterSpacing = 0.08f
+        val sidePill = if (isCardFlipped) {
+            makeSidePill(
+                label = "BACK · ANSWER",
+                bgColor = Color.parseColor("#FEF3D6"),
+                textColor = Color.parseColor("#B45309"),
+            )
+        } else {
+            makeSidePill(
+                label = "FRONT · QUESTION",
+                bgColor = Color.parseColor("#F4EFFD"),
+                textColor = Color.parseColor("#7C2AE8"),
+            )
         }
-        cardSurface.addView(sideLabel)
+        cardFace.addView(sidePill)
 
         val scrollContainer = ScrollView(this).apply {
             isFillViewport = false
@@ -585,12 +1089,13 @@ class StudyBubbleService : Service() {
         val cardText = TextView(this).apply {
             text = if (isCardFlipped) currentCard.back else currentCard.front
             setTextColor(Color.parseColor("#241152"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCardFlipped) 15.5f else 16.5f)
             setTypeface(null, if (isCardFlipped) Typeface.NORMAL else Typeface.BOLD)
-            setPadding(0, dp(8), 0, dp(4))
+            setLineSpacing(0f, 1.25f)
+            setPadding(0, dp(12), 0, dp(4))
         }
         scrollContainer.addView(cardText)
-        cardSurface.addView(
+        cardFace.addView(
             scrollContainer,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -598,8 +1103,16 @@ class StudyBubbleService : Service() {
             ),
         )
 
+        stackedCardFrame.addView(
+            cardFace,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) },
+        )
+
         root.addView(
-            cardSurface,
+            stackedCardFrame,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -607,19 +1120,18 @@ class StudyBubbleService : Service() {
         )
 
         if (!isCardFlipped) {
-            val flipBtn = makePillButton(
+            val flipBtn = makeGradientPillButton(
                 label = "Flip Card",
-                bgColor = Color.parseColor("#7C2AE8"),
-                textColor = Color.WHITE,
+                startColor = Color.parseColor("#8B3DFF"),
+                endColor = Color.parseColor("#6D28D9"),
             ) {
-                isCardFlipped = true
-                renderQuizOverlay()
+                animateFlipToBack()
             }
             root.addView(
                 flipBtn,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(44),
+                    dp(46),
                 ),
             )
         } else {
@@ -630,6 +1142,7 @@ class StudyBubbleService : Service() {
                 label = "Still Learning",
                 bgColor = Color.parseColor("#FEF3D6"),
                 textColor = Color.parseColor("#6E4508"),
+                borderColor = Color.argb(145, 245, 176, 65),
             ) {
                 recordCardRating(currentCard, "stillLearning")
             }
@@ -637,17 +1150,18 @@ class StudyBubbleService : Service() {
                 label = "Got It",
                 bgColor = Color.parseColor("#10B981"),
                 textColor = Color.WHITE,
+                borderColor = null,
             ) {
                 recordCardRating(currentCard, "gotIt")
             }
 
             actionsRow.addView(
                 stillLearningBtn,
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) },
+                LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(10) },
             )
             actionsRow.addView(
                 gotItBtn,
-                LinearLayout.LayoutParams(0, dp(44), 1f),
+                LinearLayout.LayoutParams(0, dp(46), 1f),
             )
             root.addView(
                 actionsRow,
@@ -659,10 +1173,92 @@ class StudyBubbleService : Service() {
         }
     }
 
+    private fun animateFlipToBack() {
+        if (isFlipping || isCardFlipped) return
+        val face = quizCardFaceView
+        if (face == null) {
+            isCardFlipped = true
+            renderQuizOverlay()
+            return
+        }
+
+        isFlipping = true
+        face.animate()
+            .scaleX(0.06f)
+            .scaleY(0.96f)
+            .rotationY(82f)
+            .setDuration(90L)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction {
+                isCardFlipped = true
+                renderQuizOverlay()
+                val newFace = quizCardFaceView
+                if (newFace != null) {
+                    newFace.scaleX = 0.06f
+                    newFace.scaleY = 0.96f
+                    newFace.rotationY = -82f
+                    newFace.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .rotationY(0f)
+                        .setDuration(90L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction { isFlipping = false }
+                        .start()
+                } else {
+                    isFlipping = false
+                }
+            }
+            .start()
+    }
+
+    private fun makeSidePill(label: String, bgColor: Int, textColor: Int): TextView {
+        return TextView(this).apply {
+            text = label
+            setTextColor(textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.06f
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(bgColor)
+            }
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+    }
+
+    private fun makeGradientPillButton(
+        label: String,
+        startColor: Int,
+        endColor: Int,
+        onClick: () -> Unit,
+    ): TextView {
+        return TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(startColor, endColor),
+            ).apply {
+                cornerRadius = dp(999).toFloat()
+            }
+            elevation = dp(4).toFloat()
+            setOnClickListener { onClick() }
+        }
+    }
+
     private fun makePillButton(
         label: String,
         bgColor: Int,
         textColor: Int,
+        borderColor: Int?,
         onClick: () -> Unit,
     ): TextView {
         return TextView(this).apply {
@@ -674,7 +1270,11 @@ class StudyBubbleService : Service() {
             background = GradientDrawable().apply {
                 cornerRadius = dp(999).toFloat()
                 setColor(bgColor)
+                if (borderColor != null) {
+                    setStroke(dpf(1.5f), borderColor)
+                }
             }
+            elevation = dp(3).toFloat()
             setOnClickListener { onClick() }
         }
     }
@@ -690,7 +1290,9 @@ class StudyBubbleService : Service() {
             }
         }
         persistCurrentCards()
+        updateDueCountBadge()
         isCardFlipped = false
+        isFlipping = false
         renderQuizOverlay()
     }
 
@@ -709,8 +1311,9 @@ class StudyBubbleService : Service() {
     }
 
     private fun checkDoomscrollShield() {
+        if (isAppInForeground) return
         if (!shieldEnabled || watchedPackages.isEmpty()) return
-        if (quizOverlayView != null) return
+        if (quizOverlayView != null || speechBubbleView != null) return
         if (dueCards.isEmpty()) return
         if (!hasUsageAccessPermission(this)) return
 
@@ -740,9 +1343,8 @@ class StudyBubbleService : Service() {
 
         if (totalForegroundMs >= thresholdMs) {
             prefs.edit().putLong(KEY_LAST_NUDGE_MS, now).apply()
-            activeNudgeBanner = DEFAULT_NUDGE_MESSAGE
-            isCardFlipped = false
-            showQuizOverlay()
+            revealBubble(animate = true)
+            showSpeechBubble(DEFAULT_SPEECH_NUDGE_MESSAGE)
         }
     }
 
@@ -769,18 +1371,29 @@ class StudyBubbleService : Service() {
         val view = bubbleView ?: return
         bubbleView = null
         bubbleParams = null
+        dueBadgeView = null
+        view.animate().cancel()
         try {
             windowManager.removeView(view)
         } catch (_: Exception) {
         }
     }
 
-    private fun removeQuizOverlay() {
-        val view = quizOverlayView ?: return
+    private fun removeQuizOverlay(clearPreviewIfIdle: Boolean) {
+        val view = quizOverlayView
         quizOverlayView = null
-        try {
-            windowManager.removeView(view)
-        } catch (_: Exception) {
+        quizCardFaceView = null
+        isFlipping = false
+        if (view != null) {
+            view.animate().cancel()
+            try {
+                windowManager.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        if (clearPreviewIfIdle && speechBubbleView == null && previewOverride && isAppInForeground) {
+            previewOverride = false
+            hideBubbleImmediately()
         }
     }
 
@@ -797,17 +1410,111 @@ class StudyBubbleService : Service() {
         return (value * resources.displayMetrics.density).toInt()
     }
 
+    private fun dpf(value: Float): Int {
+        return (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    }
+
+    /** Small speech-bubble pointer triangle aimed at the floating Owli orb. */
+    private class TrianglePointerView(
+        context: Context,
+        private val pointsRight: Boolean,
+    ) : View(context) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FFF8E8")
+            style = Paint.Style.FILL
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F5B041")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * context.resources.displayMetrics.density
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val fillPath = Path()
+            val strokePath = Path()
+
+            if (pointsRight) {
+                fillPath.moveTo(0f, 0f)
+                fillPath.lineTo(w, h * 0.5f)
+                fillPath.lineTo(0f, h)
+                fillPath.close()
+
+                strokePath.moveTo(0f, 0f)
+                strokePath.lineTo(w, h * 0.5f)
+                strokePath.lineTo(0f, h)
+            } else {
+                fillPath.moveTo(w, 0f)
+                fillPath.lineTo(0f, h * 0.5f)
+                fillPath.lineTo(w, h)
+                fillPath.close()
+
+                strokePath.moveTo(w, 0f)
+                strokePath.lineTo(0f, h * 0.5f)
+                strokePath.lineTo(w, h)
+            }
+
+            canvas.drawPath(fillPath, fillPaint)
+            canvas.drawPath(strokePath, strokePaint)
+        }
+    }
+
+    /** Subtle top-right 4-point star sparkles decorating the Cosmic quiz shell. */
+    private class CosmicSparkleAccentView(context: Context) : View(context) {
+        private val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(150, 245, 176, 65)
+            style = Paint.Style.FILL
+        }
+        private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(110, 255, 255, 255)
+            style = Paint.Style.FILL
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val density = resources.displayMetrics.density
+            drawFourPointStar(canvas, width * 0.72f, height * 0.34f, 6.5f * density, goldPaint)
+            drawFourPointStar(canvas, width * 0.44f, height * 0.24f, 3.8f * density, whitePaint)
+        }
+
+        private fun drawFourPointStar(
+            canvas: Canvas,
+            cx: Float,
+            cy: Float,
+            arm: Float,
+            paint: Paint,
+        ) {
+            val path = Path().apply {
+                moveTo(cx, cy - arm)
+                quadTo(cx, cy, cx + arm, cy)
+                quadTo(cx, cy, cx, cy + arm)
+                quadTo(cx, cy, cx - arm, cy)
+                quadTo(cx, cy, cx, cy - arm)
+                close()
+            }
+            canvas.drawPath(path, paint)
+        }
+    }
+
     companion object {
         const val ACTION_START = "com.example.owli.action.START_STUDY_BUBBLE"
         const val ACTION_STOP = "com.example.owli.action.STOP_STUDY_BUBBLE"
         const val ACTION_REFRESH_DATA = "com.example.owli.action.REFRESH_STUDY_BUBBLE"
         const val ACTION_TRIGGER_TEST_NUDGE = "com.example.owli.action.TRIGGER_TEST_NUDGE"
 
+        private const val OWLI_ASSET_PATH = "flutter_assets/assets/images/owli_logo.png"
+        private const val QUIZ_CONTENT_VIEW_ID = 0x504F574C
+
         private const val NOTIFICATION_CHANNEL_ID = "owli_study_bubble_channel"
         private const val NOTIFICATION_ID = 4208
         private const val SHIELD_POLL_INTERVAL_MS = 30_000L
         private const val SHIELD_COOLDOWN_MS = 15L * 60_000L
-        private const val DEFAULT_NUDGE_MESSAGE =
+        private const val SPEECH_AUTO_DISMISS_MS = 10_000L
+
+        private const val DEFAULT_SPEECH_NUDGE_MESSAGE =
+            "Scrolling for a bit? Tap for 3 quick cards ✨"
+        private const val DEFAULT_QUIZ_NUDGE_MESSAGE =
             "You've been scrolling — knock out 3 quick cards?"
 
         private const val PREFS_NAME = "owli_study_bubble_prefs"
@@ -822,7 +1529,22 @@ class StudyBubbleService : Service() {
         var isRunning: Boolean = false
 
         @Volatile
+        var isAppInForeground: Boolean = false
+            private set
+
+        @Volatile
+        private var activeInstance: StudyBubbleService? = null
+
+        @Volatile
         var ratingListener: ((deckId: String, cardId: String, result: String) -> Unit)? = null
+
+        fun setAppInForeground(@Suppress("UNUSED_PARAMETER") context: Context, inForeground: Boolean) {
+            isAppInForeground = inForeground
+            val instance = activeInstance ?: return
+            instance.mainHandler.post {
+                instance.handleForegroundStateChanged(inForeground)
+            }
+        }
 
         fun hasUsageAccessPermission(context: Context): Boolean {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
