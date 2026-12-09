@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
         processTextChannel?.setMethodCallHandler(null)
         processTextChannel = null
         StudyBubbleService.ratingListener = null
+        StudyBubbleService.pomodoroActionListener = null
         studyBubbleChannel?.setMethodCallHandler(null)
         studyBubbleChannel = null
         super.onDestroy()
@@ -221,6 +222,11 @@ class MainActivity : FlutterActivity() {
                             StudyBubbleService.consumePendingRatingsJson(this@MainActivity),
                         )
                     }
+                    "consumePendingPomodoroState" -> {
+                        result.success(
+                            StudyBubbleService.consumePendingPomodoroState(this@MainActivity),
+                        )
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -229,6 +235,12 @@ class MainActivity : FlutterActivity() {
         StudyBubbleService.ratingListener = { _, _, _ ->
             runOnUiThread {
                 studyBubbleChannel?.invokeMethod("onRatingsUpdated", null)
+            }
+        }
+
+        StudyBubbleService.pomodoroActionListener = {
+            runOnUiThread {
+                studyBubbleChannel?.invokeMethod("onPomodoroAction", null)
             }
         }
     }

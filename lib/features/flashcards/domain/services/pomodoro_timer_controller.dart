@@ -163,6 +163,78 @@ class PomodoroTimerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Applies a Pomodoro state snapshot originating from the native Android
+  /// Study Bubble quick-control bar without echoing back over the method
+  /// channel.
+  void applyExternalState({
+    required bool isActive,
+    required bool isRunning,
+    required bool isBreak,
+    required int remainingSeconds,
+    required int totalSeconds,
+    int? endTimeMs,
+  }) {
+    _ticker?.cancel();
+    _ticker = null;
+    _isBreak = isBreak;
+
+    if (totalSeconds > 0 && totalSeconds % 60 == 0) {
+      final int minutes = (totalSeconds ~/ 60).clamp(1, 180);
+      if (isBreak) {
+        _selectedBreakMinutes = minutes;
+      } else {
+        _selectedFocusMinutes = minutes;
+      }
+    }
+
+    final int effectiveTotal = totalSeconds > 0 ? totalSeconds : this.totalSeconds;
+
+    if (!isActive) {
+      _isRunning = false;
+      _isPaused = false;
+      _deadline = null;
+      _remainingSeconds = effectiveTotal;
+      notifyListeners();
+      return;
+    }
+
+    if (isRunning) {
+      int computedRemaining = remainingSeconds;
+      DateTime? targetDeadline;
+      if (endTimeMs != null && endTimeMs > 0) {
+        targetDeadline = DateTime.fromMillisecondsSinceEpoch(endTimeMs);
+        final int diffMs = targetDeadline.difference(DateTime.now()).inMilliseconds;
+        computedRemaining = diffMs <= 0 ? 0 : ((diffMs + 999) ~/ 1000);
+      }
+
+      if (computedRemaining <= 0) {
+        _isRunning = false;
+        _isPaused = false;
+        _deadline = null;
+        _remainingSeconds = effectiveTotal;
+        notifyListeners();
+        return;
+      }
+
+      _isRunning = true;
+      _isPaused = false;
+      _remainingSeconds = computedRemaining.clamp(1, effectiveTotal);
+      _deadline =
+          targetDeadline ??
+          DateTime.now().add(Duration(seconds: _remainingSeconds));
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      notifyListeners();
+      return;
+    }
+
+    // Active and paused.
+    _isRunning = false;
+    _isPaused = true;
+    _deadline = null;
+    _remainingSeconds = remainingSeconds.clamp(0, effectiveTotal);
+    notifyListeners();
+  }
+
   void handleAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _isRunning) {
       _tick();

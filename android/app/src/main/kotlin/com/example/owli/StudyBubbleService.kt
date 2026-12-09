@@ -83,6 +83,11 @@ class StudyBubbleService : Service() {
     private var quizCardShellView: FrameLayout? = null
     private var quizContentView: LinearLayout? = null
     private var quizCardFaceView: View? = null
+    private var quizPomodoroFooterView: LinearLayout? = null
+    private var quizPomodoroDotView: View? = null
+    private var quizPomodoroStatusTextView: TextView? = null
+    private var quizPomodoroPrimaryBtnView: TextView? = null
+    private var quizPomodoroResetBtnView: TextView? = null
 
     private var dueCards: MutableList<CachedFlashcard> = mutableListOf()
     private var currentCardIndex: Int = 0
@@ -500,6 +505,7 @@ class StudyBubbleService : Service() {
             )
             ring?.visibility = View.GONE
             pill?.visibility = View.GONE
+            updateQuizPomodoroFooterVisuals()
             return
         }
 
@@ -538,6 +544,144 @@ class StudyBubbleService : Service() {
             (it.background as? GradientDrawable)?.setStroke(dpf(1.2f), accentColor)
             it.visibility = View.VISIBLE
         }
+
+        updateQuizPomodoroFooterVisuals()
+    }
+
+    private fun updateQuizPomodoroFooterVisuals() {
+        val statusText = quizPomodoroStatusTextView ?: return
+        val dotView = quizPomodoroDotView
+        val primaryBtn = quizPomodoroPrimaryBtnView
+        val resetBtn = quizPomodoroResetBtnView
+
+        if (!pomodoroActive) {
+            dotView?.visibility = View.GONE
+            statusText.text = "⏱ Pomodoro idle"
+            statusText.setTextColor(Color.parseColor("#D9CCFA"))
+            primaryBtn?.let { btn ->
+                btn.text = "Start 25m"
+                btn.setTextColor(Color.WHITE)
+                btn.background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        Color.parseColor("#8B3DFF"),
+                        Color.parseColor("#6D28D9"),
+                    ),
+                ).apply {
+                    cornerRadius = dp(999).toFloat()
+                }
+            }
+            resetBtn?.visibility = View.GONE
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val remaining = computeEffectiveRemainingSeconds(now)
+        val formatted = formatTimerText(remaining)
+        val phaseLabel = if (pomodoroIsBreak) "Break" else "Focus"
+        val accentColor = if (pomodoroIsBreak) {
+            Color.parseColor("#22D3EE")
+        } else {
+            Color.parseColor("#F5B041")
+        }
+
+        dotView?.let { dot ->
+            dot.visibility = View.VISIBLE
+            (dot.background as? GradientDrawable)?.setColor(accentColor)
+        }
+        statusText.text = "$formatted • $phaseLabel"
+        statusText.setTextColor(Color.WHITE)
+
+        primaryBtn?.let { btn ->
+            if (pomodoroRunning) {
+                btn.text = "⏸ Pause"
+                btn.setTextColor(Color.WHITE)
+                btn.background = GradientDrawable().apply {
+                    cornerRadius = dp(999).toFloat()
+                    setColor(Color.argb(62, 255, 255, 255))
+                    setStroke(dp(1), Color.argb(95, 255, 255, 255))
+                }
+            } else {
+                btn.text = "▶ Resume"
+                btn.setTextColor(Color.WHITE)
+                btn.background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        Color.parseColor("#8B3DFF"),
+                        Color.parseColor("#6D28D9"),
+                    ),
+                ).apply {
+                    cornerRadius = dp(999).toFloat()
+                }
+            }
+        }
+        resetBtn?.visibility = View.VISIBLE
+    }
+
+    private fun handleNativePomodoroPrimaryAction() {
+        val now = System.currentTimeMillis()
+        if (!pomodoroActive) {
+            val totalSec = DEFAULT_FOCUS_MINUTES * 60
+            pomodoroActive = true
+            pomodoroRunning = true
+            pomodoroIsBreak = false
+            pomodoroTotalSec = totalSec
+            pomodoroRemainingSec = totalSec
+            pomodoroEndTimeMs = now + totalSec * 1000L
+        } else if (pomodoroRunning) {
+            val remaining = computeEffectiveRemainingSeconds(now)
+            if (remaining <= 0) {
+                val totalSec = DEFAULT_FOCUS_MINUTES * 60
+                pomodoroActive = false
+                pomodoroRunning = false
+                pomodoroIsBreak = false
+                pomodoroTotalSec = totalSec
+                pomodoroRemainingSec = totalSec
+                pomodoroEndTimeMs = 0L
+            } else {
+                pomodoroActive = true
+                pomodoroRunning = false
+                pomodoroRemainingSec = remaining
+                pomodoroEndTimeMs = 0L
+            }
+        } else {
+            val totalSec = if (pomodoroTotalSec > 0) pomodoroTotalSec else DEFAULT_FOCUS_MINUTES * 60
+            val remaining = if (pomodoroRemainingSec > 0) pomodoroRemainingSec else totalSec
+            pomodoroActive = true
+            pomodoroRunning = true
+            pomodoroTotalSec = totalSec
+            pomodoroRemainingSec = remaining
+            pomodoroEndTimeMs = now + remaining * 1000L
+        }
+        commitNativePomodoroAction()
+    }
+
+    private fun handleNativePomodoroResetAction() {
+        val totalSec = DEFAULT_FOCUS_MINUTES * 60
+        pomodoroActive = false
+        pomodoroRunning = false
+        pomodoroIsBreak = false
+        pomodoroTotalSec = totalSec
+        pomodoroRemainingSec = totalSec
+        pomodoroEndTimeMs = 0L
+        resetFocusGraceTracking()
+        commitNativePomodoroAction()
+    }
+
+    private fun commitNativePomodoroAction() {
+        savePomodoroState(
+            context = this,
+            isActive = pomodoroActive,
+            isRunning = pomodoroRunning,
+            isBreak = pomodoroIsBreak,
+            remainingSeconds = pomodoroRemainingSec,
+            totalSeconds = pomodoroTotalSec,
+            endTimeMs = if (pomodoroRunning) pomodoroEndTimeMs else null,
+            markPendingSync = true,
+        )
+        restartPomodoroTicker()
+        restartShieldPoller()
+        pomodoroActionListener?.invoke()
     }
 
     private fun handleBreakFinished(nowMs: Long) {
@@ -1387,6 +1531,7 @@ class StudyBubbleService : Service() {
                     quizCardShellView = null
                     quizContentView = null
                     quizCardFaceView = null
+                    clearQuizPomodoroFooterRefs()
                     isFlipping = false
                     isSwipingOut = false
                     try {
@@ -1403,12 +1548,21 @@ class StudyBubbleService : Service() {
             .start()
     }
 
+    private fun clearQuizPomodoroFooterRefs() {
+        quizPomodoroFooterView = null
+        quizPomodoroDotView = null
+        quizPomodoroStatusTextView = null
+        quizPomodoroPrimaryBtnView = null
+        quizPomodoroResetBtnView = null
+    }
+
     private fun renderQuizOverlay() {
         val root = quizContentView
             ?: quizCardShellView?.findViewById(QUIZ_CONTENT_VIEW_ID)
             ?: return
         root.removeAllViews()
         quizCardFaceView = null
+        clearQuizPomodoroFooterRefs()
 
         val nudge = activeNudgeBanner
         if (!nudge.isNullOrBlank()) {
@@ -1592,6 +1746,7 @@ class StudyBubbleService : Service() {
                     dp(46),
                 ),
             )
+            addQuizPomodoroFooter(root)
             return
         }
 
@@ -1753,6 +1908,107 @@ class StudyBubbleService : Service() {
                 ),
             )
         }
+
+        addQuizPomodoroFooter(root)
+    }
+
+    private fun addQuizPomodoroFooter(root: LinearLayout) {
+        val footerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.argb(232, 38, 16, 88))
+                setStroke(dp(1), Color.argb(150, 159, 95, 243))
+            }
+            setPadding(dp(12), dp(7), dp(8), dp(7))
+        }
+
+        val statusDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#F5B041"))
+            }
+            visibility = View.GONE
+        }
+        footerBar.addView(
+            statusDot,
+            LinearLayout.LayoutParams(dp(8), dp(8)).apply {
+                marginEnd = dp(7)
+            },
+        )
+
+        val statusText = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            fontFeatureSettings = "tnum"
+        }
+        footerBar.addView(
+            statusText,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            },
+        )
+
+        val primaryBtn = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            setOnClickListener {
+                handleNativePomodoroPrimaryAction()
+            }
+        }
+        footerBar.addView(
+            primaryBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        val resetBtn = TextView(this).apply {
+            text = "↺"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#E6DCFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(56, 255, 255, 255))
+                setStroke(dp(1), Color.argb(72, 159, 95, 243))
+            }
+            visibility = View.GONE
+            setOnClickListener {
+                handleNativePomodoroResetAction()
+            }
+        }
+        footerBar.addView(
+            resetBtn,
+            LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                marginStart = dp(6)
+            },
+        )
+
+        quizPomodoroFooterView = footerBar
+        quizPomodoroDotView = statusDot
+        quizPomodoroStatusTextView = statusText
+        quizPomodoroPrimaryBtnView = primaryBtn
+        quizPomodoroResetBtnView = resetBtn
+
+        updateQuizPomodoroFooterVisuals()
+
+        root.addView(
+            footerBar,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) },
+        )
     }
 
     private fun attachSwipeAndTapGestures(
@@ -2241,6 +2497,7 @@ class StudyBubbleService : Service() {
         quizCardShellView = null
         quizContentView = null
         quizCardFaceView = null
+        clearQuizPomodoroFooterRefs()
         isFlipping = false
         isSwipingOut = false
         isAnimatingOverlay = false
@@ -2563,6 +2820,7 @@ class StudyBubbleService : Service() {
         private const val FOCUS_SHIELD_COOLDOWN_MS = 2L * 60_000L
         private const val FOCUS_GRACE_PERIOD_MS = 30_000L
         private const val POMODORO_TICK_INTERVAL_MS = 1_000L
+        private const val DEFAULT_FOCUS_MINUTES = 25
         private const val BREAK_FINAL_WARNING_SEC = 60
         private const val SPEECH_AUTO_DISMISS_MS = 10_000L
 
@@ -2587,6 +2845,7 @@ class StudyBubbleService : Service() {
         private const val KEY_POMODORO_REMAINING_SEC = "pomodoro_remaining_sec"
         private const val KEY_POMODORO_TOTAL_SEC = "pomodoro_total_sec"
         private const val KEY_POMODORO_END_TIME_MS = "pomodoro_end_time_ms"
+        private const val KEY_PENDING_POMODORO_SYNC = "pending_pomodoro_sync"
 
         @Volatile
         var isRunning: Boolean = false
@@ -2600,6 +2859,9 @@ class StudyBubbleService : Service() {
 
         @Volatile
         var ratingListener: ((deckId: String, cardId: String, result: String) -> Unit)? = null
+
+        @Volatile
+        var pomodoroActionListener: (() -> Unit)? = null
 
         fun setAppInForeground(@Suppress("UNUSED_PARAMETER") context: Context, inForeground: Boolean) {
             isAppInForeground = inForeground
@@ -2650,6 +2912,7 @@ class StudyBubbleService : Service() {
                 .apply()
         }
 
+        @Synchronized
         fun savePomodoroState(
             context: Context,
             isActive: Boolean,
@@ -2658,6 +2921,7 @@ class StudyBubbleService : Service() {
             remainingSeconds: Int,
             totalSeconds: Int,
             endTimeMs: Long?,
+            markPendingSync: Boolean = false,
         ) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -2667,7 +2931,32 @@ class StudyBubbleService : Service() {
                 .putInt(KEY_POMODORO_REMAINING_SEC, remainingSeconds.coerceAtLeast(0))
                 .putInt(KEY_POMODORO_TOTAL_SEC, totalSeconds.coerceAtLeast(0))
                 .putLong(KEY_POMODORO_END_TIME_MS, endTimeMs ?: 0L)
+                .putBoolean(KEY_PENDING_POMODORO_SYNC, markPendingSync)
                 .apply()
+        }
+
+        @Synchronized
+        fun consumePendingPomodoroState(context: Context): Map<String, Any?>? {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_PENDING_POMODORO_SYNC, false)) {
+                return null
+            }
+            val isActive = prefs.getBoolean(KEY_POMODORO_ACTIVE, false)
+            val isRunning = prefs.getBoolean(KEY_POMODORO_RUNNING, false)
+            val isBreak = prefs.getBoolean(KEY_POMODORO_IS_BREAK, false)
+            val remainingSeconds = prefs.getInt(KEY_POMODORO_REMAINING_SEC, 0).coerceAtLeast(0)
+            val totalSeconds = prefs.getInt(KEY_POMODORO_TOTAL_SEC, 0).coerceAtLeast(0)
+            val storedEndTimeMs = prefs.getLong(KEY_POMODORO_END_TIME_MS, 0L)
+            val endTimeMs: Long? = if (isRunning && storedEndTimeMs > 0L) storedEndTimeMs else null
+            prefs.edit().putBoolean(KEY_PENDING_POMODORO_SYNC, false).apply()
+            return mapOf(
+                "isActive" to isActive,
+                "isRunning" to isRunning,
+                "isBreak" to isBreak,
+                "remainingSeconds" to remainingSeconds,
+                "totalSeconds" to totalSeconds,
+                "endTimeMs" to endTimeMs,
+            )
         }
 
         @Synchronized

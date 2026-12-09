@@ -128,6 +128,7 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkInitialProcessText();
       _flushOverlayRatings();
+      _reconcileOverlayPomodoro();
     });
   }
 
@@ -164,6 +165,15 @@ class _AppShellState extends State<AppShell>
     PomodoroTimerController.instance.handleAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       _flushOverlayRatings();
+      _reconcileOverlayPomodoro();
+    }
+  }
+
+  Future<void> _reconcileOverlayPomodoro() async {
+    try {
+      await StudyBubbleService.instance.reconcilePomodoroFromNative();
+    } catch (_) {
+      // Non-fatal; timer keeps its local state if native sync is unavailable.
     }
   }
 

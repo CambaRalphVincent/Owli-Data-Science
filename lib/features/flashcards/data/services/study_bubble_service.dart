@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+﻿import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../../domain/models/deck.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/study_progress.dart';
 import '../../domain/repositories/study_repository.dart';
+import '../../domain/services/pomodoro_timer_controller.dart';
 
 /// Current Android runtime permissions relevant to the Floating Study Bubble
 /// and Doomscroll Shield.
@@ -136,6 +138,7 @@ class StudyBubbleService {
 
   bool _initialized = false;
   VoidCallback? _onRatingsUpdated;
+  VoidCallback? _onPomodoroAction;
 
   /// Allows unit/widget tests to opt in to real [MethodChannel] calls when
   /// registering a `TestDefaultBinaryMessenger` mock handler.
@@ -157,10 +160,14 @@ class StudyBubbleService {
       defaultTargetPlatform == TargetPlatform.android &&
       (allowChannelInTests || !_isFlutterTestBinding);
 
-  /// Registers the native callback handler on Android so overlay ratings can
-  /// be flushed immediately while Flutter is active.
-  void initialize({VoidCallback? onRatingsUpdated}) {
+  /// Registers the native callback handler on Android so overlay ratings and
+  /// Pomodoro quick-control actions sync immediately while Flutter is active.
+  void initialize({
+    VoidCallback? onRatingsUpdated,
+    VoidCallback? onPomodoroAction,
+  }) {
     _onRatingsUpdated = onRatingsUpdated;
+    _onPomodoroAction = onPomodoroAction;
     if (_initialized) return;
     _initialized = true;
     if (!isAndroidSupported) return;
@@ -168,6 +175,9 @@ class StudyBubbleService {
       _channel.setMethodCallHandler((MethodCall call) async {
         if (call.method == 'onRatingsUpdated') {
           _onRatingsUpdated?.call();
+        } else if (call.method == 'onPomodoroAction') {
+          unawaited(reconcilePomodoroFromNative());
+          _onPomodoroAction?.call();
         }
       });
     } on MissingPluginException {
@@ -463,10 +473,47 @@ class StudyBubbleService {
     return totalRatings;
   }
 
+  /// Consumes any pending Pomodoro snapshot triggered from the native Study
+  /// Bubble quick-control bar and applies it to [PomodoroTimerController].
+  Future<bool> reconcilePomodoroFromNative() async {
+    if (!isAndroidSupported) return false;
+
+    Map<Object?, Object?>? raw;
+    try {
+      raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'consumePendingPomodoroState',
+      );
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+
+    if (raw == null) return false;
+
+    final bool isActive = raw['isActive'] == true;
+    final bool isRunning = raw['isRunning'] == true;
+    final bool isBreak = raw['isBreak'] == true;
+    final int remainingSeconds = (raw['remainingSeconds'] as num?)?.toInt() ?? 0;
+    final int totalSeconds = (raw['totalSeconds'] as num?)?.toInt() ?? 0;
+    final int? endTimeMs = (raw['endTimeMs'] as num?)?.toInt();
+
+    PomodoroTimerController.instance.applyExternalState(
+      isActive: isActive,
+      isRunning: isRunning,
+      isBreak: isBreak,
+      remainingSeconds: remainingSeconds,
+      totalSeconds: totalSeconds,
+      endTimeMs: endTimeMs,
+    );
+    return true;
+  }
+
   @visibleForTesting
   void resetForTest() {
     _initialized = false;
     _onRatingsUpdated = null;
+    _onPomodoroAction = null;
     allowChannelInTests = false;
   }
 

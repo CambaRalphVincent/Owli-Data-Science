@@ -342,5 +342,101 @@ void main() {
         expect(recordedPayloads.last['endTimeMs'], isNull);
       },
     );
+
+    testWidgets(
+      'reconcilePomodoroFromNative updates PomodoroTimerController without echoing back to Android',
+      (WidgetTester tester) async {
+        const MethodChannel channel = MethodChannel(
+          StudyBubbleService.channelName,
+        );
+        int echoSyncCalls = 0;
+        Map<String, Object?>? pendingSnapshot = <String, Object?>{
+          'isActive': true,
+          'isRunning': true,
+          'isBreak': false,
+          'remainingSeconds': 1200,
+          'totalSeconds': 1500,
+          'endTimeMs': DateTime.now()
+              .add(const Duration(seconds: 1200))
+              .millisecondsSinceEpoch,
+        };
+
+        StudyBubbleService.instance.allowChannelInTests = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'consumePendingPomodoroState') {
+                final Map<String, Object?>? snapshot = pendingSnapshot;
+                pendingSnapshot = null;
+                return snapshot;
+              }
+              if (call.method == 'syncPomodoroState') {
+                echoSyncCalls++;
+                return true;
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+          PomodoroTimerController.instance.resetForTest();
+        });
+
+        final bool appliedRunning = await StudyBubbleService.instance
+            .reconcilePomodoroFromNative();
+        expect(appliedRunning, isTrue);
+
+        final PomodoroTimerController timer = PomodoroTimerController.instance;
+        expect(timer.isActive, isTrue);
+        expect(timer.isRunning, isTrue);
+        expect(timer.isPaused, isFalse);
+        expect(timer.isBreak, isFalse);
+        expect(timer.totalSeconds, 1500);
+        expect(timer.remainingSeconds, inInclusiveRange(1198, 1200));
+        expect(echoSyncCalls, 0);
+
+        // Consuming again when nothing is pending returns false cleanly.
+        expect(
+          await StudyBubbleService.instance.reconcilePomodoroFromNative(),
+          isFalse,
+        );
+
+        // Reconciling a paused snapshot stops ticking and updates paused state.
+        pendingSnapshot = <String, Object?>{
+          'isActive': true,
+          'isRunning': false,
+          'isBreak': false,
+          'remainingSeconds': 845,
+          'totalSeconds': 1500,
+          'endTimeMs': null,
+        };
+        final bool appliedPaused = await StudyBubbleService.instance
+            .reconcilePomodoroFromNative();
+        expect(appliedPaused, isTrue);
+        expect(timer.isActive, isTrue);
+        expect(timer.isRunning, isFalse);
+        expect(timer.isPaused, isTrue);
+        expect(timer.remainingSeconds, 845);
+        expect(echoSyncCalls, 0);
+
+        // Reconciling a reset/idle snapshot returns controller to idle.
+        pendingSnapshot = <String, Object?>{
+          'isActive': false,
+          'isRunning': false,
+          'isBreak': false,
+          'remainingSeconds': 1500,
+          'totalSeconds': 1500,
+          'endTimeMs': null,
+        };
+        final bool appliedReset = await StudyBubbleService.instance
+            .reconcilePomodoroFromNative();
+        expect(appliedReset, isTrue);
+        expect(timer.isActive, isFalse);
+        expect(timer.isRunning, isFalse);
+        expect(timer.isPaused, isFalse);
+        expect(echoSyncCalls, 0);
+
+        PomodoroTimerController.instance.resetForTest();
+      },
+    );
   });
 }
