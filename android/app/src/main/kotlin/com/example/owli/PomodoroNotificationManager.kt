@@ -40,6 +40,21 @@ object PomodoroNotificationManager {
     private const val REQUEST_RESUME = 4212
     private const val REQUEST_RESET = 4213
 
+    private data class NotificationUiModel(
+        val isRunning: Boolean,
+        val isBreak: Boolean,
+        val title: String,
+        val phaseLabel: String,
+        val phaseBgRes: Int,
+        val phaseTextColor: Int,
+        val chronometerBase: Long,
+        val pausedLabel: String,
+        val safeTotal: Int,
+        val elapsedProgress: Int,
+        val primaryActionPendingIntent: PendingIntent,
+        val resetPendingIntent: PendingIntent,
+    )
+
     fun updateFromState(
         context: Context,
         isActive: Boolean,
@@ -55,8 +70,9 @@ object PomodoroNotificationManager {
         }
 
         val now = System.currentTimeMillis()
-        val effectiveRemaining = if (isRunning && endTimeMs != null && endTimeMs > 0L) {
-            val diffMs = endTimeMs - now
+        val resolvedEndTimeMs = if (endTimeMs != null && endTimeMs > 0L) endTimeMs else 0L
+        val effectiveRemaining = if (isRunning && resolvedEndTimeMs > 0L) {
+            val diffMs = resolvedEndTimeMs - now
             if (diffMs <= 0L) 0 else ((diffMs + 999L) / 1000L).toInt()
         } else {
             remainingSeconds.coerceAtLeast(0)
@@ -80,8 +96,11 @@ object PomodoroNotificationManager {
         val safeTotal = totalSeconds.coerceAtLeast(1)
         val clampedRemaining = effectiveRemaining.coerceIn(0, safeTotal)
         val elapsedProgress = (safeTotal - clampedRemaining).coerceIn(0, safeTotal)
-        val targetEndMs = endTimeMs?.takeIf { it > 0L }
-            ?: (now + clampedRemaining * 1000L)
+        val targetEndMs = if (resolvedEndTimeMs > 0L) {
+            resolvedEndTimeMs
+        } else {
+            now + clampedRemaining * 1000L
+        }
         val remainingMs = (targetEndMs - now).coerceAtLeast(0L)
         val chronometerBase = SystemClock.elapsedRealtime() + remainingMs
 
@@ -116,34 +135,18 @@ object PomodoroNotificationManager {
         )
 
         val title = if (isBreak) "Owli Break Time" else "Owli Focus Session"
-        val phaseLabel = if (isBreak) "BREAK" else "FOCUS"
-        val phaseBgRes = if (isBreak) {
-            R.drawable.notification_phase_break_bg
-        } else {
-            R.drawable.notification_phase_focus_bg
-        }
-        val phaseTextColor = if (isBreak) BREAK_BADGE_TEXT_COLOR else FOCUS_BADGE_TEXT_COLOR
         val pausedLabel = "Paused • ${formatTime(clampedRemaining)}"
-
-        val collapsedViews = buildCollapsedViews(
-            context = context,
-            isRunning = isRunning,
-            phaseLabel = phaseLabel,
-            phaseBgRes = phaseBgRes,
-            phaseTextColor = phaseTextColor,
-            chronometerBase = chronometerBase,
-            pausedLabel = pausedLabel,
-            primaryActionPendingIntent = primaryActionPendingIntent,
-        )
-
-        val expandedViews = buildExpandedViews(
-            context = context,
+        val uiModel = NotificationUiModel(
             isRunning = isRunning,
             isBreak = isBreak,
             title = title,
-            phaseLabel = phaseLabel,
-            phaseBgRes = phaseBgRes,
-            phaseTextColor = phaseTextColor,
+            phaseLabel = if (isBreak) "BREAK" else "FOCUS",
+            phaseBgRes = if (isBreak) {
+                R.drawable.notification_phase_break_bg
+            } else {
+                R.drawable.notification_phase_focus_bg
+            },
+            phaseTextColor = if (isBreak) BREAK_BADGE_TEXT_COLOR else FOCUS_BADGE_TEXT_COLOR,
             chronometerBase = chronometerBase,
             pausedLabel = pausedLabel,
             safeTotal = safeTotal,
@@ -152,6 +155,9 @@ object PomodoroNotificationManager {
             resetPendingIntent = resetPendingIntent,
         )
 
+        val collapsedViews = buildCollapsedViews(context, uiModel)
+        val expandedViews = buildExpandedViews(context, uiModel)
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, CHANNEL_ID)
         } else {
@@ -159,17 +165,17 @@ object PomodoroNotificationManager {
             Notification.Builder(context)
         }
 
+        val fallbackText = if (isRunning) {
+            if (isBreak) "Break in progress" else "Focus session in progress"
+        } else {
+            pausedLabel
+        }
+
         builder
             .setSmallIcon(R.mipmap.ic_launcher)
             .setColor(COSMIC_PURPLE_COLOR)
             .setContentTitle(title)
-            .setContentText(
-                if (isRunning) {
-                    if (isBreak) "Break in progress" else "Focus session in progress"
-                } else {
-                    pausedLabel
-                },
-            )
+            .setContentText(fallbackText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -202,23 +208,17 @@ object PomodoroNotificationManager {
 
     private fun buildCollapsedViews(
         context: Context,
-        isRunning: Boolean,
-        phaseLabel: String,
-        phaseBgRes: Int,
-        phaseTextColor: Int,
-        chronometerBase: Long,
-        pausedLabel: String,
-        primaryActionPendingIntent: PendingIntent,
+        ui: NotificationUiModel,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_pomodoro_collapsed)
-        views.setTextViewText(R.id.notif_collapsed_phase, phaseLabel)
-        views.setTextColor(R.id.notif_collapsed_phase, phaseTextColor)
-        views.setInt(R.id.notif_collapsed_phase, "setBackgroundResource", phaseBgRes)
+        views.setTextViewText(R.id.notif_collapsed_phase, ui.phaseLabel)
+        views.setTextColor(R.id.notif_collapsed_phase, ui.phaseTextColor)
+        views.setInt(R.id.notif_collapsed_phase, "setBackgroundResource", ui.phaseBgRes)
 
-        if (isRunning) {
+        if (ui.isRunning) {
             views.setViewVisibility(R.id.notif_collapsed_chronometer, View.VISIBLE)
             views.setViewVisibility(R.id.notif_collapsed_paused_text, View.GONE)
-            views.setChronometer(R.id.notif_collapsed_chronometer, chronometerBase, null, true)
+            views.setChronometer(R.id.notif_collapsed_chronometer, ui.chronometerBase, null, true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 views.setChronometerCountDown(R.id.notif_collapsed_chronometer, true)
             }
@@ -232,39 +232,31 @@ object PomodoroNotificationManager {
             )
             views.setViewVisibility(R.id.notif_collapsed_chronometer, View.GONE)
             views.setViewVisibility(R.id.notif_collapsed_paused_text, View.VISIBLE)
-            views.setTextViewText(R.id.notif_collapsed_paused_text, pausedLabel)
+            views.setTextViewText(R.id.notif_collapsed_paused_text, ui.pausedLabel)
             views.setTextViewText(R.id.notif_collapsed_primary_btn, "▶ Resume")
         }
 
-        views.setOnClickPendingIntent(R.id.notif_collapsed_primary_btn, primaryActionPendingIntent)
+        views.setOnClickPendingIntent(
+            R.id.notif_collapsed_primary_btn,
+            ui.primaryActionPendingIntent,
+        )
         return views
     }
 
     private fun buildExpandedViews(
         context: Context,
-        isRunning: Boolean,
-        isBreak: Boolean,
-        title: String,
-        phaseLabel: String,
-        phaseBgRes: Int,
-        phaseTextColor: Int,
-        chronometerBase: Long,
-        pausedLabel: String,
-        safeTotal: Int,
-        elapsedProgress: Int,
-        primaryActionPendingIntent: PendingIntent,
-        resetPendingIntent: PendingIntent,
+        ui: NotificationUiModel,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_pomodoro_expanded)
-        views.setTextViewText(R.id.notif_expanded_title, title)
-        views.setTextViewText(R.id.notif_expanded_phase, phaseLabel)
-        views.setTextColor(R.id.notif_expanded_phase, phaseTextColor)
-        views.setInt(R.id.notif_expanded_phase, "setBackgroundResource", phaseBgRes)
+        views.setTextViewText(R.id.notif_expanded_title, ui.title)
+        views.setTextViewText(R.id.notif_expanded_phase, ui.phaseLabel)
+        views.setTextColor(R.id.notif_expanded_phase, ui.phaseTextColor)
+        views.setInt(R.id.notif_expanded_phase, "setBackgroundResource", ui.phaseBgRes)
 
-        if (isRunning) {
+        if (ui.isRunning) {
             views.setViewVisibility(R.id.notif_expanded_chronometer, View.VISIBLE)
             views.setViewVisibility(R.id.notif_expanded_paused_text, View.GONE)
-            views.setChronometer(R.id.notif_expanded_chronometer, chronometerBase, null, true)
+            views.setChronometer(R.id.notif_expanded_chronometer, ui.chronometerBase, null, true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 views.setChronometerCountDown(R.id.notif_expanded_chronometer, true)
             }
@@ -278,23 +270,26 @@ object PomodoroNotificationManager {
             )
             views.setViewVisibility(R.id.notif_expanded_chronometer, View.GONE)
             views.setViewVisibility(R.id.notif_expanded_paused_text, View.VISIBLE)
-            views.setTextViewText(R.id.notif_expanded_paused_text, pausedLabel)
+            views.setTextViewText(R.id.notif_expanded_paused_text, ui.pausedLabel)
             views.setTextViewText(R.id.notif_expanded_primary_btn, "▶ Resume")
         }
 
-        if (isBreak) {
+        if (ui.isBreak) {
             views.setViewVisibility(R.id.notif_progress_focus, View.GONE)
             views.setViewVisibility(R.id.notif_progress_break, View.VISIBLE)
-            views.setProgressBar(R.id.notif_progress_break, safeTotal, elapsedProgress, false)
+            views.setProgressBar(R.id.notif_progress_break, ui.safeTotal, ui.elapsedProgress, false)
         } else {
             views.setViewVisibility(R.id.notif_progress_focus, View.VISIBLE)
             views.setViewVisibility(R.id.notif_progress_break, View.GONE)
-            views.setProgressBar(R.id.notif_progress_focus, safeTotal, elapsedProgress, false)
+            views.setProgressBar(R.id.notif_progress_focus, ui.safeTotal, ui.elapsedProgress, false)
         }
 
         views.setTextColor(R.id.notif_expanded_primary_btn, Color.WHITE)
-        views.setOnClickPendingIntent(R.id.notif_expanded_primary_btn, primaryActionPendingIntent)
-        views.setOnClickPendingIntent(R.id.notif_expanded_reset_btn, resetPendingIntent)
+        views.setOnClickPendingIntent(
+            R.id.notif_expanded_primary_btn,
+            ui.primaryActionPendingIntent,
+        )
+        views.setOnClickPendingIntent(R.id.notif_expanded_reset_btn, ui.resetPendingIntent)
         return views
     }
 
