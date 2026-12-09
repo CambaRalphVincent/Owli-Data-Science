@@ -7,6 +7,7 @@ import '../../features/flashcards/domain/services/flashcard_generator_service.da
 import '../../features/notes/domain/models/note_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/cosmic_icon_badge.dart';
 import '../widgets/cosmic_motion.dart';
 import '../widgets/owli_mascot_badge.dart';
 
@@ -15,6 +16,7 @@ enum QuickActionType {
   newNote,
   newDeck,
   newSubject,
+  focusTimer,
 }
 
 /// Outcome returned when [QuickActionsSheet] completes an action.
@@ -38,6 +40,13 @@ class GeneratedFlashcardsResult extends QuickActionsSheetResult {
 
   final NoteItem sourceNote;
   final List<GeneratedFlashcardDraft> drafts;
+}
+
+/// Returned when the user opens AI summary, quiz, or reviewer tools for a note.
+class AiStudyRequestedResult extends QuickActionsSheetResult {
+  const AiStudyRequestedResult(this.sourceNote);
+
+  final NoteItem sourceNote;
 }
 
 /// Presents [QuickActionsSheet] over a dimmed cosmic scrim and resolves to a
@@ -370,6 +379,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
     try {
       final List<GeneratedFlashcardDraft> drafts = await _generatorService
           .generateFromNote(
+            noteId: note.id,
             noteTitle: note.title,
             noteBody: note.body,
           );
@@ -398,8 +408,9 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
       _flareController.reverse();
       setState(() {
         _isGenerating = false;
-        _generationError =
-            'Owli could not generate flashcards right now. Please try again.';
+        _generationError = error is FlashcardGenerationException
+            ? error.message
+            : 'Owli could not generate flashcards right now. Please try again.';
       });
     }
   }
@@ -409,6 +420,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
       QuickActionType.newNote => -8.0 / 360.0,
       QuickActionType.newDeck => 0.0,
       QuickActionType.newSubject => 8.0 / 360.0,
+      QuickActionType.focusTimer => 0.0,
       null => 0.0,
     };
   }
@@ -518,7 +530,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_note'),
                                 label: '+ New Note',
                                 backgroundColor: AppColors.softLavender,
-                                iconColor: AppColors.deepPlum,
+                                badgeTone: CosmicBadgeTone.violet,
                                 textColor: AppColors.deepPlum,
                                 icon: Icons.description_outlined,
                                 onHighlightChanged: (bool pressed) =>
@@ -536,7 +548,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_deck'),
                                 label: '+ New Deck',
                                 backgroundColor: AppColors.primaryPurple,
-                                iconColor: AppColors.primaryPurple,
+                                badgeTone: CosmicBadgeTone.aqua,
                                 textColor: Colors.white,
                                 icon: Icons.filter_none_rounded,
                                 onHighlightChanged: (bool pressed) =>
@@ -554,7 +566,7 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                 key: const ValueKey('quick_action_new_subject'),
                                 label: '+ New Subject',
                                 backgroundColor: AppColors.warmCream,
-                                iconColor: AppColors.warmCreamForeground,
+                                badgeTone: CosmicBadgeTone.amber,
                                 textColor: AppColors.warmCreamForeground,
                                 icon: Icons.folder_outlined,
                                 onHighlightChanged: (bool pressed) =>
@@ -570,23 +582,36 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
+                        _FocusTimerShortcutTile(
+                          key: const ValueKey('quick_action_focus_timer'),
+                          onHighlightChanged: (bool pressed) =>
+                              _onTileHighlightChanged(
+                                QuickActionType.focusTimer,
+                                pressed,
+                              ),
+                          onTap: () =>
+                              _select(context, QuickActionType.focusTimer),
+                        ),
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
+                          padding: EdgeInsets.symmetric(vertical: 12),
                           child: Divider(
                             color: AppColors.lavenderBorder,
                             height: 1,
                             thickness: 1.2,
                           ),
                         ),
-                        const Row(
+                        Row(
                           children: <Widget>[
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              color: AppColors.primaryPurple,
-                              size: 16,
+                            CosmicIconBadge(
+                              icon: Icons.auto_awesome_rounded,
+                              tone: CosmicBadgeTone.rose,
+                              size: 24,
+                              iconSize: 13.5,
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            SizedBox(width: 6),
-                            Expanded(
+                            const SizedBox(width: 8),
+                            const Expanded(
                               child: Text(
                                 'Owli AI · Generate from Note',
                                 maxLines: 1,
@@ -788,6 +813,22 @@ class _QuickActionsSheetState extends State<QuickActionsSheet>
                                   ],
                                 ),
                         ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          key: const ValueKey('ai_study_tools_button'),
+                          onPressed: _selectedNote == null || _isGenerating
+                              ? null
+                              : () => Navigator.of(context).pop(
+                                  AiStudyRequestedResult(_selectedNote!),
+                                ),
+                          icon: const Icon(Icons.psychology_alt_outlined),
+                          label: const Text('Summary, Quiz & Reviewer'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryPurple,
+                            minimumSize: const Size(double.infinity, 50),
+                            shape: const StadiumBorder(),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -943,23 +984,14 @@ class _SavedNotePickerMenuDialog extends StatelessWidget {
                       ),
                       child: Row(
                         children: <Widget>[
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primaryPurple
-                                  : AppColors.softLavender,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.description_outlined,
-                              size: 16,
-                              color: isSelected
-                                  ? Colors.white
-                                  : AppColors.primaryPurple,
-                            ),
+                          CosmicIconBadge(
+                            icon: Icons.description_outlined,
+                            tone: isSelected
+                                ? CosmicBadgeTone.violet
+                                : CosmicBadgeTone.aqua,
+                            size: 34,
+                            iconSize: 17,
+                            borderRadius: BorderRadius.circular(11),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -1212,7 +1244,7 @@ class _ShortcutCard extends StatefulWidget {
     super.key,
     required this.label,
     required this.backgroundColor,
-    required this.iconColor,
+    required this.badgeTone,
     required this.textColor,
     required this.icon,
     required this.onTap,
@@ -1221,7 +1253,7 @@ class _ShortcutCard extends StatefulWidget {
 
   final String label;
   final Color backgroundColor;
-  final Color iconColor;
+  final CosmicBadgeTone badgeTone;
   final Color textColor;
   final IconData icon;
   final VoidCallback onTap;
@@ -1258,20 +1290,18 @@ class _ShortcutCardState extends State<_ShortcutCard> {
           onHighlightChanged: _setPressed,
           borderRadius: radius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: AppColors.cardSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(widget.icon, color: widget.iconColor, size: 21),
+                CosmicIconBadge(
+                  icon: widget.icon,
+                  tone: widget.badgeTone,
+                  size: 44,
+                  iconSize: 21,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
@@ -1284,6 +1314,104 @@ class _ShortcutCardState extends State<_ShortcutCard> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusTimerShortcutTile extends StatefulWidget {
+  const _FocusTimerShortcutTile({
+    super.key,
+    required this.onTap,
+    this.onHighlightChanged,
+  });
+
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHighlightChanged;
+
+  @override
+  State<_FocusTimerShortcutTile> createState() =>
+      _FocusTimerShortcutTileState();
+}
+
+class _FocusTimerShortcutTileState extends State<_FocusTimerShortcutTile> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed != pressed) {
+      setState(() => _isPressed = pressed);
+    }
+    widget.onHighlightChanged?.call(pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(AppSpacing.radiusInput);
+
+    return AnimatedScale(
+      scale: _isPressed ? 0.98 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: AppColors.softLavender,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(color: AppColors.lavenderBorder, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: _setPressed,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              children: <Widget>[
+                CosmicIconBadge(
+                  icon: Icons.timer_rounded,
+                  tone: CosmicBadgeTone.amber,
+                  size: 38,
+                  iconSize: 19,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'Focus Timer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.deepPlum,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'Pomodoro sessions & study streaks',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.mutedPlum,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.primaryPurple,
+                  size: 20,
                 ),
               ],
             ),

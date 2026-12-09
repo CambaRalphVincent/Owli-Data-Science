@@ -1,21 +1,47 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../features/account/presentation/screens/account_screen.dart';
+import '../../features/auth/data/auth_repository.dart';
 import '../../features/flashcards/data/repositories/mock_study_repository.dart';
+import '../../features/flashcards/data/services/local_ai_study_service.dart';
+import '../../features/flashcards/data/services/process_text_capture_service.dart';
+import '../../features/flashcards/data/services/study_bubble_service.dart';
+import '../../features/flashcards/domain/models/study_goal.dart';
+import '../../features/flashcards/domain/models/study_insights.dart';
+import '../../features/flashcards/domain/models/study_progress.dart';
+import '../../features/flashcards/domain/models/study_streak.dart';
 import '../../features/flashcards/domain/repositories/study_repository.dart';
+import '../../features/flashcards/domain/services/ai_study_service.dart';
 import '../../features/flashcards/domain/services/flashcard_generator_service.dart';
+import '../../features/flashcards/domain/services/pomodoro_timer_controller.dart';
+import '../../features/flashcards/presentation/screens/ai_study_screen.dart';
 import '../../features/flashcards/presentation/screens/create_deck_screen.dart';
 import '../../features/flashcards/presentation/screens/deck_library_screen.dart';
 import '../../features/flashcards/presentation/screens/review_generated_cards_screen.dart';
+import '../../features/flashcards/presentation/screens/study_tools_screen.dart';
+import '../../features/flashcards/presentation/widgets/process_text_flashcard_sheet.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/home/presentation/screens/global_search_screen.dart';
+import '../../features/notes/data/notes_repository.dart';
 import '../../features/notes/domain/models/note_item.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
+import '../services/owli_sound_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/cosmic_background.dart';
 import '../widgets/cosmic_motion.dart';
+import '../widgets/cosmic_snackbar.dart';
 import 'quick_actions_sheet.dart';
 
+/// Root 4-tab Cosmic Purple navigation shell (`Home`, `Notes`, `Study`,
+/// `Account`) shared by the authenticated release router and [ShellPreviewApp].
+///
+/// Wires lifecycle reconciliation for the persistent [PomodoroTimerController]
+/// mini-timer bar, [StudyBubbleService] overlay card ratings & Pomodoro quick
+/// actions, [ProcessTextCaptureService] highlight imports, and
+/// [OwliSoundService] audio preferences.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -23,23 +49,43 @@ class AppShell extends StatefulWidget {
     this.studyRepository,
     this.studySubjectId,
     this.flashcardGeneratorService,
+    this.aiStudyService,
+    this.notesRepository,
+    this.profileName,
   }) : assert(studyRepository == null || studySubjectId != null);
 
   final int initialIndex;
   final StudyRepository? studyRepository;
   final String? studySubjectId;
   final FlashcardGeneratorService? flashcardGeneratorService;
+  final AiStudyService? aiStudyService;
+  final NotesRepository? notesRepository;
+  final String? profileName;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late int _index = widget.initialIndex;
   late int _previousIndex = widget.initialIndex;
   int _slideDirection = 1;
   bool _isQuickActionsOpen = false;
+  bool _isProcessTextSheetOpen = false;
+  StreamSubscription<String>? _processTextSubscription;
+  int _notesCount = 0;
+  int _decksCount = 0;
+  int _learnedCount = 0;
+  int _totalCardsCount = 0;
+  int _streakDays = 0;
+  int _todayFocusMinutes = 0;
+  int _weeklyFocusMinutes = 0;
+  int _weeklyFocusGoalMinutes = StudyGoal.defaults.weeklyFocusMinuteTarget;
+  String? _activeDeckTitle;
+  int _activeDeckCardCount = 0;
+  List<HomeRecentNote> _recentNotes = const <HomeRecentNote>[];
+  late int _lastTimerCompletionVersion;
 
   final PageStorageBucket _pageStorageBucket = PageStorageBucket();
   final GlobalKey<NotesScreenState> _notesKey = GlobalKey<NotesScreenState>();
@@ -56,6 +102,13 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
+    final PomodoroTimerController timer = PomodoroTimerController.instance;
+    if (widget.studyRepository != null) {
+      timer.attachRepository(widget.studyRepository);
+    }
+    _lastTimerCompletionVersion = timer.completionVersion;
+    timer.addListener(_handleTimerControllerChanged);
+    _loadDashboardData();
     _tabController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -71,6 +124,21 @@ class _AppShellState extends State<AppShell>
       parent: _tabController,
       curve: Curves.easeOutCubic,
     );
+    _processTextSubscription = ProcessTextCaptureService
+        .instance
+        .onTextReceived
+        .listen(_handleIncomingProcessText);
+    ProcessTextCaptureService.instance.initialize();
+    WidgetsBinding.instance.addObserver(this);
+    StudyBubbleService.instance.initialize(
+      onRatingsUpdated: _flushOverlayRatings,
+    );
+    unawaited(OwliSoundService.instance.loadPreference());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkInitialProcessText();
+      _flushOverlayRatings();
+      _reconcileOverlayPomodoro();
+    });
   }
 
   @override
@@ -80,18 +148,73 @@ class _AppShellState extends State<AppShell>
         oldWidget.studyRepository?.userId != widget.studyRepository?.userId ||
         oldWidget.studySubjectId != widget.studySubjectId) {
       _deckLibraryKey = GlobalKey<DeckLibraryScreenState>();
+      if (widget.studyRepository != null) {
+        PomodoroTimerController.instance.attachRepository(
+          widget.studyRepository,
+        );
+      }
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _processTextSubscription?.cancel();
+    PomodoroTimerController.instance.removeListener(
+      _handleTimerControllerChanged,
+    );
     _activeScrollOffsetNotifier.dispose();
     _tabAnimation.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    PomodoroTimerController.instance.handleAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _flushOverlayRatings();
+      _reconcileOverlayPomodoro();
+    }
+  }
+
+  Future<void> _reconcileOverlayPomodoro() async {
+    try {
+      await StudyBubbleService.instance.reconcilePomodoroFromNative();
+    } catch (_) {
+      // Non-fatal; timer keeps its local state if native sync is unavailable.
+    }
+  }
+
+  Future<void> _flushOverlayRatings() async {
+    try {
+      final int flushed = await StudyBubbleService.instance.flushPendingRatings(
+        _resolveStudyRepository(),
+      );
+      if (flushed > 0 && mounted) {
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      }
+    } catch (_) {
+      // Non-fatal; ratings remain flushed best-effort.
+    }
+  }
+
+  void _handleTimerControllerChanged() {
+    final PomodoroTimerController timer = PomodoroTimerController.instance;
+    if (timer.completionVersion != _lastTimerCompletionVersion) {
+      _lastTimerCompletionVersion = timer.completionVersion;
+      _loadDashboardData();
+    }
+  }
+
+  Future<void> _signOut() async {
+    await _notesKey.currentState?.stopSyncing();
+    await AuthRepository().signOut();
+  }
+
   void _selectTab(int index) {
+    if (index == 0 || index == 3) _loadDashboardData();
     if (index == _index) return;
     setState(() {
       _previousIndex = _index;
@@ -100,6 +223,220 @@ class _AppShellState extends State<AppShell>
     });
     _activeScrollOffsetNotifier.value = _tabScrollOffsets[index];
     _tabController.forward(from: 0.0);
+  }
+
+  StudyRepository _resolveStudyRepository() {
+    return widget.studyRepository ??
+        _deckLibraryKey.currentState?.repository ??
+        MockStudyRepository();
+  }
+
+  Future<void> _openStudyTools() async {
+    final StudyRepository repository = _resolveStudyRepository();
+    PomodoroTimerController.instance.attachRepository(repository);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StudyToolsScreen(repository: repository),
+      ),
+    );
+    if (mounted) {
+      _loadDashboardData();
+    }
+  }
+
+  Future<void> _checkInitialProcessText() async {
+    final String? initialText = await ProcessTextCaptureService.instance
+        .consumeInitialText();
+    if (!mounted || initialText == null) return;
+    await _handleIncomingProcessText(initialText);
+  }
+
+  Future<void> _handleIncomingProcessText(String capturedText) async {
+    if (!mounted || _isProcessTextSheetOpen) return;
+    final String trimmed = capturedText.trim();
+    if (trimmed.isEmpty) return;
+
+    final DeckLibraryScreenState? deckState = _deckLibraryKey.currentState;
+    final StudyRepository repository = _resolveStudyRepository();
+    final String subjectId =
+        widget.studySubjectId ?? deckState?.subjectId ?? 'mock-subject';
+
+    _isProcessTextSheetOpen = true;
+    ProcessTextCaptureResult? result;
+    try {
+      result = await showProcessTextFlashcardSheet(
+        context,
+        capturedText: trimmed,
+        repository: repository,
+        subjectId: subjectId,
+        generatorService: widget.flashcardGeneratorService,
+      );
+    } finally {
+      _isProcessTextSheetOpen = false;
+    }
+
+    if (!mounted || result == null) return;
+
+    switch (result) {
+      case ProcessTextSavedSingleCardResult(
+        :final String deckTitle,
+        :final bool createdNewDeck,
+      ):
+        showCosmicSnackBar(
+          context,
+          createdNewDeck
+              ? 'Created "$deckTitle" and saved flashcard!'
+              : 'Saved flashcard to "$deckTitle"!',
+        );
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      case ProcessTextGenerateAiCardsResult(
+        :final NoteItem sourceNote,
+        :final List<GeneratedFlashcardDraft> drafts,
+      ):
+        final int? savedCount = await Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => ReviewGeneratedCardsScreen(
+              sourceNoteTitle: sourceNote.title,
+              initialDrafts: drafts,
+              repository: repository,
+              subjectId: subjectId,
+            ),
+          ),
+        );
+        if (!mounted || savedCount == null) return;
+        _selectTab(2);
+        await _deckLibraryKey.currentState?.reloadDecks();
+        await _loadDashboardData();
+      case ProcessTextStudyWithAiResult(:final NoteItem sourceNote):
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AiStudyScreen(
+              note: sourceNote,
+              service: widget.aiStudyService ?? const LocalAiStudyService(),
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _loadDashboardData() async {
+    final repository = widget.studyRepository;
+    final notesRepository = widget.notesRepository;
+    if (repository == null && notesRepository == null) return;
+
+    try {
+      List<NoteItem> notes = const <NoteItem>[];
+      Map<String, String> subjectNames = const <String, String>{};
+      if (notesRepository != null) {
+        notes = await notesRepository.fetchNotes();
+        final subjects = await notesRepository.fetchSubjects();
+        subjectNames = {
+          for (final subject in subjects) subject.id: subject.name,
+        };
+      }
+
+      if (repository != null) {
+        final decks = await repository.fetchDecks();
+        final cardGroups = await Future.wait(
+          decks.map((deck) => repository.fetchFlashcards(deckId: deck.id)),
+        );
+        final progressGroups = await Future.wait(
+          decks.map((deck) => repository.fetchProgress(deckId: deck.id)),
+        );
+        final StudyStreak streak = await repository.fetchStudyStreak();
+        final StudyGoal goal = await repository.fetchStudyGoal();
+        final StudyInsights insights = await repository.fetchStudyInsights();
+        if (!mounted) return;
+
+        final totalCards = cardGroups.fold<int>(
+          0,
+          (sum, cards) => sum + cards.length,
+        );
+        final learned = progressGroups
+            .expand((records) => records)
+            .where((record) => record.lastResult == StudyResult.gotIt)
+            .length;
+        final recentNotes = notes
+            .take(2)
+            .map(
+              (note) => HomeRecentNote(
+                title: note.title,
+                subject: subjectNames[note.subjectId] ?? 'Subject',
+                editedLabel: 'Edited ${note.formattedLastEdited()}',
+              ),
+            )
+            .toList(growable: false);
+
+        final DateTime now = DateTime.now();
+        final String todayKey =
+            '${now.year.toString().padLeft(4, '0')}'
+            '${now.month.toString().padLeft(2, '0')}'
+            '${now.day.toString().padLeft(2, '0')}';
+        int todayFocus = 0;
+        for (final StudyDayInsight day in insights.recentActivity) {
+          if (day.dayKey == todayKey) {
+            todayFocus += day.focusMinutes;
+          }
+        }
+
+        setState(() {
+          if (notesRepository != null) {
+            _notesCount = notes.length;
+            _recentNotes = recentNotes;
+          }
+          _decksCount = decks.length;
+          _learnedCount = learned;
+          _totalCardsCount = totalCards;
+          _activeDeckTitle = decks.isEmpty ? 'No decks yet' : decks.first.title;
+          _activeDeckCardCount = cardGroups.isEmpty
+              ? 0
+              : cardGroups.first.length;
+          _streakDays = streak.currentDays;
+          _todayFocusMinutes = todayFocus;
+          _weeklyFocusMinutes = streak.weeklyFocusMinutes;
+          _weeklyFocusGoalMinutes = goal.weeklyFocusMinuteTarget;
+        });
+        unawaited(
+          StudyBubbleService.instance.syncHomeWidget(repository: repository),
+        );
+      } else if (mounted && notesRepository != null) {
+        final recentNotes = notes
+            .take(2)
+            .map(
+              (note) => HomeRecentNote(
+                title: note.title,
+                subject: subjectNames[note.subjectId] ?? 'Subject',
+                editedLabel: 'Edited ${note.formattedLastEdited()}',
+              ),
+            )
+            .toList(growable: false);
+        setState(() {
+          _notesCount = notes.length;
+          _recentNotes = recentNotes;
+        });
+      }
+    } catch (_) {
+      // Keep the dashboard usable if a stats read fails; feature screens show
+      // their own actionable errors when users open them.
+    }
+  }
+
+  Future<void> _openGlobalSearch() async {
+    final NotesRepository? notesRepository = widget.notesRepository;
+    final StudyRepository? studyRepository = widget.studyRepository;
+    if (notesRepository == null || studyRepository == null) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => GlobalSearchScreen(
+          notesRepository: notesRepository,
+          studyRepository: studyRepository,
+          onOpenNotes: () => _selectTab(1),
+          onOpenDecks: () => _selectTab(2),
+        ),
+      ),
+    );
   }
 
   Future<void> _openQuickActions() async {
@@ -146,6 +483,8 @@ class _AppShellState extends State<AppShell>
           case QuickActionType.newSubject:
             _selectTab(1);
             await _notesKey.currentState?.openNewSubjectDialog();
+          case QuickActionType.focusTimer:
+            await _openStudyTools();
         }
       case GeneratedFlashcardsResult(
         :final NoteItem sourceNote,
@@ -173,6 +512,15 @@ class _AppShellState extends State<AppShell>
         if (!mounted || savedCount == null) return;
         _selectTab(2);
         await _deckLibraryKey.currentState?.reloadDecks();
+      case AiStudyRequestedResult(:final NoteItem sourceNote):
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => AiStudyScreen(
+              note: sourceNote,
+              service: widget.aiStudyService ?? const LocalAiStudyService(),
+            ),
+          ),
+        );
     }
   }
 
@@ -184,16 +532,34 @@ class _AppShellState extends State<AppShell>
       HomeScreen(
         key: const PageStorageKey<String>('tab_home'),
         showBackground: false,
+        displayName: widget.profileName,
         onViewAllNotes: () => _selectTab(1),
+        onSearch: widget.notesRepository == null || repository == null
+            ? null
+            : _openGlobalSearch,
         onResumeStudy: () => _selectTab(2),
+        onOpenStudyTools: _openStudyTools,
+        activeDeckTitle: _activeDeckTitle,
+        activeDeckCardCount: _activeDeckCardCount,
+        recentNotes: _recentNotes,
+        notesCount: _notesCount,
+        decksCount: _decksCount,
+        learnedCount: _learnedCount,
+        totalCardsCount: _totalCardsCount,
+        streakDays: _streakDays,
+        todayFocusMinutes: _todayFocusMinutes,
+        weeklyFocusMinutes: _weeklyFocusMinutes,
+        weeklyFocusGoalMinutes: _weeklyFocusGoalMinutes,
       ),
       NotesScreen(
         key: _notesKey,
+        repository: widget.notesRepository,
         showBackground: false,
       ),
       if (repository == null)
         DeckLibraryScreen(
           key: _deckLibraryKey,
+          onOpenStudyTools: _openStudyTools,
           showBackground: false,
         )
       else
@@ -201,11 +567,17 @@ class _AppShellState extends State<AppShell>
           key: _deckLibraryKey,
           repository: repository,
           subjectId: widget.studySubjectId!,
+          onOpenStudyTools: _openStudyTools,
           showBackground: false,
         ),
-      const AccountScreen(
-        key: PageStorageKey<String>('tab_account'),
+      AccountScreen(
+        key: const PageStorageKey<String>('tab_account'),
+        displayName: widget.profileName,
+        onSignOutAsync: _signOut,
         showBackground: false,
+        notesCount: _notesCount,
+        decksCount: _decksCount,
+        learnedCount: _learnedCount,
       ),
     ];
 
@@ -330,11 +702,168 @@ class _AppShellState extends State<AppShell>
           },
         ),
       ),
-      bottomNavigationBar: _CosmicFloatingNavBar(
-        selectedIndex: _index,
-        isQuickActionsOpen: _isQuickActionsOpen,
-        onTabSelected: _selectTab,
-        onQuickActionsPressed: _openQuickActions,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          AnimatedBuilder(
+            animation: PomodoroTimerController.instance,
+            builder: (BuildContext context, Widget? _) {
+              final PomodoroTimerController controller =
+                  PomodoroTimerController.instance;
+              if (!controller.isActive) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: _CosmicMiniTimerBar(
+                  controller: controller,
+                  onOpenTimer: _openStudyTools,
+                ),
+              );
+            },
+          ),
+          _CosmicFloatingNavBar(
+            selectedIndex: _index,
+            isQuickActionsOpen: _isQuickActionsOpen,
+            onTabSelected: _selectTab,
+            onQuickActionsPressed: _openQuickActions,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CosmicMiniTimerBar extends StatelessWidget {
+  const _CosmicMiniTimerBar({
+    required this.controller,
+    required this.onOpenTimer,
+  });
+
+  final PomodoroTimerController controller;
+  final VoidCallback onOpenTimer;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isRunning = controller.isRunning;
+    final bool isBreak = controller.isBreak;
+    final String phaseLabel = isBreak ? 'Break' : 'Focus';
+    final Color accentColor = isBreak
+        ? AppColors.brightAqua
+        : AppColors.goldAccent;
+
+    return Container(
+      key: const ValueKey('pomodoro_mini_timer_bar'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: <Color>[Color(0xFF3B1A7A), Color(0xFF261058)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        border: Border.all(
+          color: AppColors.primaryPurpleLight.withValues(alpha: 0.55),
+          width: 1.2,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.cosmicGradientBottom.withValues(alpha: 0.36),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            isBreak ? Icons.coffee_rounded : Icons.timer_rounded,
+            color: accentColor,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            controller.formattedTime,
+            key: const ValueKey('mini_timer_clock'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              isRunning ? '• $phaseLabel' : '• $phaseLabel paused',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.86),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('mini_timer_toggle_button'),
+              onTap: controller.togglePauseResume,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      isRunning
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      isRunning ? 'Pause' : 'Resume',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Material(
+            color: AppColors.cardSurface,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('mini_timer_open_button'),
+              onTap: onOpenTimer,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                child: Text(
+                  'Open',
+                  style: TextStyle(
+                    color: AppColors.deepPlum,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

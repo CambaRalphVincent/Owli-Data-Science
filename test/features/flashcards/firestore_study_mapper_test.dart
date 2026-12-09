@@ -348,7 +348,11 @@ void main() {
 
     test('Progress round-trip preserves both outcomes', () {
       for (final result in ['gotIt', 'stillLearning']) {
-        final original = progressData()..['lastResult'] = result;
+        final original = progressData()
+          ..['lastResult'] = result
+          ..['repetitionCount'] = result == 'gotIt' ? 1 : 0
+          ..['easeFactor'] = 2.5
+          ..['intervalDays'] = 0;
 
         final progress = FirestoreStudyMapper.progressFromMap(
           expectedUserId: 'user_001',

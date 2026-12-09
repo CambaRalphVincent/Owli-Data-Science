@@ -30,6 +30,7 @@ class MockFlashcardGeneratorService implements FlashcardGeneratorService {
   Future<List<GeneratedFlashcardDraft>> generateFromNote({
     required String noteTitle,
     required String noteBody,
+    String? noteId,
     int maxCards = 6,
   }) async {
     final Duration delay = _effectiveDelay;

@@ -1,6 +1,10 @@
 import '../../domain/models/deck.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/study_progress.dart';
+import '../../domain/models/study_goal.dart';
+import '../../domain/models/study_streak.dart';
+import '../../domain/models/study_insights.dart';
+import '../../domain/models/imported_flashcard.dart';
 import '../../domain/repositories/study_repository.dart';
 import '../mock/mock_study_store.dart';
 
@@ -53,6 +57,31 @@ class MockStudyRepository implements StudyRepository {
   }
 
   @override
+  Future<String> createDeckFromImport({
+    required String subjectId,
+    required String title,
+    required List<ImportedFlashcard> cards,
+  }) async {
+    if (cards.isEmpty || cards.length > 450) {
+      throw ArgumentError('Import between 1 and 450 flashcards at a time.');
+    }
+    final Deck deck = _store.createDeck(
+      title: title,
+      description: 'Imported from CSV',
+      ownerId: userId,
+      subjectId: subjectId,
+    );
+    for (final ImportedFlashcard card in cards) {
+      _store.createFlashcard(
+        deckId: deck.id,
+        front: card.front,
+        back: card.back,
+      );
+    }
+    return deck.id;
+  }
+
+  @override
   Future<void> updateDeck({
     required String deckId,
     required String title,
@@ -60,6 +89,72 @@ class MockStudyRepository implements StudyRepository {
   }) async {
     _requireOwnedDeck(deckId);
     _store.updateDeck(deckId: deckId, title: title, description: description);
+  }
+
+  @override
+  Future<void> archiveDeck({
+    required String deckId,
+    required bool archived,
+  }) async {
+    _requireOwnedDeck(deckId);
+    _store.updateDeckLifecycle(deckId, isArchived: archived);
+  }
+
+  @override
+  Future<DateTime> moveDeckToTrash(String deckId) async {
+    _requireOwnedDeck(deckId);
+    final DateTime purgeAt = DateTime.now().toUtc().add(
+      const Duration(days: 30),
+    );
+    _store.updateDeckLifecycle(
+      deckId,
+      isArchived: false,
+      deletedAt: DateTime.now().toUtc(),
+      purgeAt: purgeAt,
+    );
+    return purgeAt;
+  }
+
+  @override
+  Future<void> restoreDeck(String deckId) async {
+    _requireOwnedDeck(deckId);
+    _store.updateDeckLifecycle(
+      deckId,
+      isArchived: false,
+      clearDeletedAt: true,
+      clearPurgeAt: true,
+    );
+  }
+
+  @override
+  Future<void> purgeExpiredDeckTrash() async {
+    final DateTime now = DateTime.now().toUtc();
+    final List<String> expired = _store.decks
+        .where(
+          (Deck deck) =>
+              deck.ownerId == userId &&
+              deck.purgeAt != null &&
+              !deck.purgeAt!.isAfter(now),
+        )
+        .map((Deck deck) => deck.id)
+        .toList(growable: false);
+    for (final String deckId in expired) {
+      _requireOwnedDeck(deckId);
+      _store.deleteDeck(deckId);
+    }
+  }
+
+  @override
+  Future<String> createDeckShare(String deckId) async {
+    throw StateError('Deck sharing is available for signed-in Firebase decks.');
+  }
+
+  @override
+  Future<String> importSharedDeck({
+    required String code,
+    required String subjectId,
+  }) async {
+    throw StateError('Deck sharing is available for signed-in Firebase decks.');
   }
 
   @override
@@ -116,10 +211,76 @@ class MockStudyRepository implements StudyRepository {
   }
 
   @override
+  Future<StudyStreak> fetchStudyStreak() async => _store.studyStreak(userId);
+
+  @override
+  Future<StudyInsights> fetchStudyInsights() async {
+    final Map<String, Map<String, int>> totals = <String, Map<String, int>>{};
+    for (final Deck deck in await fetchDecks()) {
+      final String subject = deck.subjectId ?? 'Other subjects';
+      final Map<String, int> values = totals.putIfAbsent(
+        subject,
+        () => <String, int>{'cards': 0, 'reviewed': 0, 'mastered': 0},
+      );
+      final List<Flashcard> cards = await fetchFlashcards(deckId: deck.id);
+      final List<StudyProgress> progress = await fetchProgress(deckId: deck.id);
+      values['cards'] = values['cards']! + cards.length;
+      values['reviewed'] = values['reviewed']! + progress.length;
+      values['mastered'] = values['mastered']! +
+          progress.where((StudyProgress item) =>
+              item.lastResult == StudyResult.gotIt).length;
+    }
+    final List<StudyDayInsight> recentActivity = _store
+        .studyActivities(userId)
+        .map(
+          (Map<String, Object?> row) => StudyDayInsight(
+            dayKey: row['dayKey'] as String,
+            cardsReviewed: row['cardsReviewed'] as int,
+            focusMinutes: row['focusMinutes'] as int,
+          ),
+        )
+        .toList(growable: false);
+    return StudyInsights(
+      recentActivity: recentActivity,
+      subjects: totals.entries.map((MapEntry<String, Map<String, int>> entry) =>
+          SubjectStudyInsight(
+            subjectName: entry.key,
+            totalCards: entry.value['cards']!,
+            reviewedCards: entry.value['reviewed']!,
+            masteredCards: entry.value['mastered']!,
+          )).toList(),
+    );
+  }
+
+  @override
+  Future<StudyGoal> fetchStudyGoal() async => _store.studyGoal(userId);
+
+  @override
+  Future<void> saveStudyGoal(StudyGoal goal) async {
+    if (goal.weeklyCardTarget < 0 ||
+        goal.weeklyCardTarget > 5000 ||
+        goal.weeklyFocusMinuteTarget < 0 ||
+        goal.weeklyFocusMinuteTarget > 3000 ||
+        !goal.hasAtLeastOneTarget) {
+      throw ArgumentError('Set a valid weekly card or focus-time target.');
+    }
+    _store.setStudyGoal(userId, goal);
+  }
+
+  @override
+  Future<void> recordFocusSession({required int focusMinutes}) async {
+    if (focusMinutes < 1 || focusMinutes > 120) {
+      throw ArgumentError('Focus minutes must be between 1 and 120.');
+    }
+    _store.recordStudyActivity(userId: userId, focusMinutes: focusMinutes);
+  }
+
+  @override
   Future<void> saveSessionResults({
     required String deckId,
     required Map<String, StudyResult> results,
     Map<String, Flashcard>? expectedCards,
+    int focusMinutes = 0,
   }) async {
     _requireOwnedDeck(deckId);
 
@@ -147,7 +308,12 @@ class MockStudyRepository implements StudyRepository {
       }
     }
 
-    _store.saveSessionResults(userId: userId, deckId: deckId, results: results);
+    _store.saveSessionResults(
+      userId: userId,
+      deckId: deckId,
+      results: results,
+      focusMinutes: focusMinutes,
+    );
   }
 
   @override

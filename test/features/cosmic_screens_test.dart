@@ -200,15 +200,23 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('edit_profile_save_button')));
         await tester.pumpAndSettle();
 
+        expect(find.text('Save changes?'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Save Changes'));
+        await tester.pumpAndSettle();
+
         // Back on AccountScreen with updated display name.
         expect(find.text('Cosmic Scholar'), findsOneWidget);
 
-        // Tap Sign Out.
+        // Tap Sign Out and confirm Cosmic dialog.
         final Finder signOutBtn =
             find.byKey(const ValueKey('account_sign_out_button'));
         await tester.ensureVisible(signOutBtn);
         await tester.tap(signOutBtn);
-        await tester.pump();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sign out?'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
+        await tester.pumpAndSettle();
         expect(signedOut, isTrue);
       },
     );

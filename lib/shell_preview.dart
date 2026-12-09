@@ -2,6 +2,7 @@
 
 import 'core/navigation/app_shell.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/cosmic_splash_overlay.dart';
 
 void main() {
   runApp(const ShellPreviewApp());
@@ -20,6 +21,11 @@ class ShellPreviewApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
+      builder: (BuildContext context, Widget? child) {
+        return CosmicSplashOverlay(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const AppShell(),
     );
   }

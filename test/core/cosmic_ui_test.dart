@@ -428,7 +428,7 @@ void main() {
         expect(sharedSky().horizontalParallax, 0.0);
 
         expect(find.text('Continue Studying'), findsOneWidget);
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
 
         await tester.tap(find.text('Notes').last);
         // Pump start frame, then advance 160ms into the 320ms transition.
@@ -505,7 +505,7 @@ void main() {
         // immediately on the very first frame (no reset back to 0% or 0 opacity).
         await tester.tap(find.text('Home').last);
         await tester.pump();
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
 
         final Opacity homeHeroEntranceOpacity = tester.widget<Opacity>(
           find
@@ -518,7 +518,7 @@ void main() {
         expect(homeHeroEntranceOpacity.opacity, 1.0);
 
         await tester.pump(const Duration(milliseconds: 160));
-        expect(find.text('70%'), findsOneWidget);
+        expect(find.text('0%'), findsOneWidget);
         await tester.pumpAndSettle();
         expect(sharedSky().horizontalParallax, 0.0);
         expect(find.text('Continue Studying'), findsOneWidget);
@@ -919,6 +919,62 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
         await tester.pumpAndSettle();
         expect(selectedBatch, isNull);
+      },
+    );
+
+    testWidgets(
+      'CosmicIconBadge renders across all tones and custom accentColor and settles cleanly',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(
+              body: Center(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: <Widget>[
+                    CosmicIconBadge(
+                      icon: Icons.style_rounded,
+                      tone: CosmicBadgeTone.violet,
+                    ),
+                    CosmicIconBadge(
+                      icon: Icons.timer_rounded,
+                      tone: CosmicBadgeTone.amber,
+                    ),
+                    CosmicIconBadge(
+                      icon: Icons.insights_rounded,
+                      tone: CosmicBadgeTone.aqua,
+                    ),
+                    CosmicIconBadge(
+                      icon: Icons.auto_awesome_rounded,
+                      tone: CosmicBadgeTone.rose,
+                    ),
+                    CosmicIconBadge(
+                      icon: Icons.calendar_month_rounded,
+                      tone: CosmicBadgeTone.emerald,
+                    ),
+                    CosmicIconBadge(
+                      icon: Icons.description_outlined,
+                      accentColor: Color(0xFF3B82F6),
+                      size: 44,
+                      iconSize: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CosmicIconBadge), findsNWidgets(6));
+        expect(find.byIcon(Icons.style_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.timer_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.insights_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.calendar_month_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.description_outlined), findsOneWidget);
       },
     );
   });

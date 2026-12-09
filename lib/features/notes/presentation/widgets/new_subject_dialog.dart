@@ -1,9 +1,11 @@
-﻿import 'dart:math' as math;
+﻿import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/cosmic_dialogs.dart';
 import '../../../../core/widgets/cosmic_motion.dart';
 import '../../../../core/widgets/owli_mascot_badge.dart';
 
@@ -15,16 +17,33 @@ class SubjectDraft {
 }
 
 /// Presents [NewSubjectDialog] over a dimmed cosmic scrim.
-Future<SubjectDraft?> showNewSubjectDialog(BuildContext context) {
+Future<SubjectDraft?> showNewSubjectDialog(
+  BuildContext context, {
+  String? initialName,
+  int initialColorIndex = 0,
+}) {
   return showDialog<SubjectDraft>(
     context: context,
+    barrierDismissible: false,
     barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
-    builder: (_) => const NewSubjectDialog(),
+    builder: (_) => NewSubjectDialog(
+      initialName: initialName,
+      initialColorIndex: initialColorIndex,
+    ),
   );
 }
 
 class NewSubjectDialog extends StatefulWidget {
-  const NewSubjectDialog({super.key});
+  const NewSubjectDialog({
+    super.key,
+    this.initialName,
+    this.initialColorIndex = 0,
+  });
+
+  final String? initialName;
+  final int initialColorIndex;
+
+  bool get isEditing => initialName != null;
 
   @override
   State<NewSubjectDialog> createState() => _NewSubjectDialogState();
@@ -33,9 +52,9 @@ class NewSubjectDialog extends StatefulWidget {
 class _NewSubjectDialogState extends State<NewSubjectDialog>
     with TickerProviderStateMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _nameController = TextEditingController();
-  int _selectedColorIndex = 0;
-  bool _hasSubjectName = false;
+  late final TextEditingController _nameController;
+  late int _selectedColorIndex;
+  late bool _hasSubjectName;
   double _swatchTiltDirection = 1.0;
 
   late final AnimationController _entranceController;
@@ -54,6 +73,12 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
   @override
   void initState() {
     super.initState();
+    _nameController = TextEditingController(text: widget.initialName ?? '');
+    _selectedColorIndex = widget.initialColorIndex.clamp(
+      0,
+      AppColors.subjectTags.length - 1,
+    );
+    _hasSubjectName = _nameController.text.trim().isNotEmpty;
     _nameController.addListener(_handleNameChanged);
 
     _entranceController = AnimationController(
@@ -149,9 +174,40 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
     super.dispose();
   }
 
-  void _save() {
+  bool get _hasUnsavedChanges =>
+      _nameController.text.trim() != (widget.initialName ?? '').trim() ||
+      _selectedColorIndex != widget.initialColorIndex;
+
+  Future<void> _requestClose() async {
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final CosmicUnsavedChangesChoice? choice =
+        await showCosmicUnsavedChangesDialog(context);
+    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
+      return;
+    }
+    if (choice == CosmicUnsavedChangesChoice.discard) {
+      Navigator.of(context).pop();
+    } else {
+      await _save(confirmEdit: false);
+    }
+  }
+
+  Future<void> _save({bool confirmEdit = true}) async {
     if (!_formKey.currentState!.validate()) return;
-    // TODO(data): create subject in Firestore under users/{uid}/subjects.
+    if (widget.isEditing && confirmEdit && _hasUnsavedChanges) {
+      final bool? confirmed = await showCosmicConfirmDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Apply your updates to this subject?',
+        confirmLabel: 'Save Changes',
+        isDestructive: false,
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    // The host screen persists this draft through NotesRepository.
     Navigator.of(context).pop(
       SubjectDraft(
         name: _nameController.text.trim(),
@@ -168,8 +224,13 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
       _swatchBounceController,
     ]);
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
+    return PopScope<SubjectDraft>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, SubjectDraft? result) {
+        if (!didPop) unawaited(_requestClose());
+      },
+      child: Dialog(
+        backgroundColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: SingleChildScrollView(
@@ -211,7 +272,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                             child: IconButton(
                               key: const ValueKey('new_subject_close_button'),
                               tooltip: 'Close',
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: _requestClose,
                               style: IconButton.styleFrom(
                                 backgroundColor: AppColors.softLavender,
                                 foregroundColor: AppColors.deepPlum,
@@ -223,8 +284,8 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'New Subject',
+                        Text(
+                          widget.isEditing ? 'Edit Subject' : 'New Subject',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppColors.deepPlum,
@@ -234,8 +295,10 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Give your notes a home.',
+                        Text(
+                          widget.isEditing
+                              ? 'Update the name or color tag.'
+                              : 'Give your notes a home.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppColors.mutedPlum,
@@ -373,7 +436,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                             Expanded(
                               flex: 2,
                               child: FilledButton(
-                                onPressed: () => Navigator.of(context).pop(),
+                                onPressed: _requestClose,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.softLavender,
                                   foregroundColor: AppColors.deepPlum,
@@ -399,7 +462,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                                 key: const ValueKey(
                                   'create_subject_submit_button',
                                 ),
-                                onPressed: _save,
+                                onPressed: () => _save(),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primaryPurple,
                                   foregroundColor: Colors.white,
@@ -409,10 +472,10 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
                                     horizontal: 12,
                                   ),
                                 ),
-                                child: const FittedBox(
+                                child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    'Create Subject',
+                                    widget.isEditing ? 'Save Changes' : 'Create Subject',
                                     style: TextStyle(
                                       fontSize: 14.5,
                                       fontWeight: FontWeight.w700,
@@ -499,6 +562,7 @@ class _NewSubjectDialogState extends State<NewSubjectDialog>
             ),
           ],
         ),
+      ),
       ),
     );
   }

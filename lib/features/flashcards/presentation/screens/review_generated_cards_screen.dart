@@ -1,7 +1,9 @@
-﻿import 'dart:math' as math;
+﻿import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/services/owli_sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
@@ -181,6 +183,7 @@ class _ReviewGeneratedCardsScreenState
       }
 
       if (!mounted) return;
+      unawaited(OwliSoundService.instance.playPop());
       showCosmicSnackBar(
         context,
         'AI deck saved with ${validCards.length} flashcards!',

@@ -74,7 +74,10 @@ void main() {
       'Eigenvalues',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Start writing your note...'),
+      find.widgetWithText(
+        TextFormField,
+        'Write your note. Select text, then choose a format.',
+      ),
       'Scalar values associated with eigenvectors.',
     );
 
@@ -105,7 +108,10 @@ void main() {
         'Unsorted Thought',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Start writing your note...'),
+        find.widgetWithText(
+          TextFormField,
+          'Write your note. Select text, then choose a format.',
+        ),
         'Needs a subject first.',
       );
 
@@ -195,16 +201,20 @@ void main() {
     await tester.tap(saveChangesButton);
     await tester.pumpAndSettle();
 
+    expect(find.text('Save changes?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save Changes').last);
+    await tester.pumpAndSettle();
+
     expect(find.text('DFA State Machines'), findsOneWidget);
     expect(find.text('DFA Introduction'), findsNothing);
 
     await tester.tap(find.text('DFA State Machines'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Delete note'));
+    await tester.tap(find.byTooltip('Move note to Trash'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Delete note?'), findsOneWidget);
+    expect(find.text('Move note to Trash?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
 

@@ -4,6 +4,162 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'cosmic_motion.dart';
 
+enum CosmicUnsavedChangesChoice { save, discard, cancel }
+
+Future<CosmicUnsavedChangesChoice?> showCosmicUnsavedChangesDialog(
+  BuildContext context,
+) {
+  return showDialog<CosmicUnsavedChangesChoice>(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: const Color(0xFF140933).withValues(alpha: 0.72),
+    builder: (BuildContext dialogContext) {
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: CosmicModalEntrance(
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.cardSurface,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+              border: Border.all(
+                color: AppColors.lavenderBorder,
+                width: 1.4,
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: AppColors.cosmicGradientBottom.withValues(alpha: 0.34),
+                  blurRadius: 32,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: const BoxDecoration(
+                      color: AppColors.warmCream,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.edit_note_rounded,
+                      color: AppColors.warmGold,
+                      size: 28,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Save your changes?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.deepPlum,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'You have unsaved changes. Save them before leaving, discard them, or keep editing.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.mutedPlum,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(
+                    CosmicUnsavedChangesChoice.save,
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primaryPurple,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text(
+                    'Save',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(
+                          CosmicUnsavedChangesChoice.cancel,
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.softLavender,
+                          foregroundColor: AppColors.deepPlum,
+                          minimumSize: const Size(0, 46),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text(
+                          'Keep editing',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(
+                          CosmicUnsavedChangesChoice.discard,
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor:
+                              AppColors.destructiveRed.withValues(alpha: 0.12),
+                          foregroundColor: AppColors.destructiveRed,
+                          minimumSize: const Size(0, 46),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text(
+                          'Discard',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// Displays a Cosmic Purple rounded confirmation modal with a circular icon
 /// badge, centered title & message, soft lavender `Cancel` pill button, and a
 /// destructive red (or primary purple) confirm pill button.

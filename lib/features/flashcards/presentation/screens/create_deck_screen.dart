@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -53,9 +55,44 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
     super.dispose();
   }
 
-  Future<void> _submitDeck() async {
+  bool get _hasUnsavedChanges =>
+      _titleController.text.trim() !=
+          (widget.initialDeck?.title ?? '').trim() ||
+      _descriptionController.text.trim() !=
+          (widget.initialDeck?.description ?? '').trim();
+
+  Future<void> _requestClose() async {
+    if (_isSaving) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final CosmicUnsavedChangesChoice? choice =
+        await showCosmicUnsavedChangesDialog(context);
+    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
+      return;
+    }
+    if (choice == CosmicUnsavedChangesChoice.discard) {
+      Navigator.of(context).pop();
+    } else {
+      await _submitDeck(confirmEdit: false);
+    }
+  }
+
+  Future<void> _submitDeck({bool confirmEdit = true}) async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;
+    }
+
+    if (_isEditing && confirmEdit && _hasUnsavedChanges) {
+      final bool? confirmed = await showCosmicConfirmDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Apply your updates to this deck?',
+        confirmLabel: 'Save Changes',
+        isDestructive: false,
+      );
+      if (!mounted || confirmed != true) return;
     }
 
     final DeckDraft draft = DeckDraft(
@@ -133,7 +170,10 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope<DeckDraft>(
-      canPop: !_isSaving,
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, DeckDraft? result) {
+        if (!didPop) unawaited(_requestClose());
+      },
       child: CosmicBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -146,9 +186,7 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
                     children: <Widget>[
                       IconButton(
                         tooltip: 'Back',
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.of(context).maybePop(),
+                        onPressed: _isSaving ? null : _requestClose,
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.cardSurface,
                           foregroundColor: AppColors.deepPlum,

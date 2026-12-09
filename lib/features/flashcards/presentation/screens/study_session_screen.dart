@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/services/owli_sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
@@ -36,6 +38,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
     with TickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   _SessionSaveState _saveState = _SessionSaveState.idle;
+  String? _saveErrorMessage;
 
   static const double _swipeRateThreshold = 95.0;
   static const Duration _ambientFloatPeriod = Duration(milliseconds: 2800);
@@ -248,6 +251,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       session.toggleAnswer();
     });
     _flipReactionController.forward(from: 0.0);
+    unawaited(OwliSoundService.instance.playFlip());
   }
 
   void _rateCard(String cardId, StudyResult result) {
@@ -267,7 +271,10 @@ class _StudySessionScreenState extends State<StudySessionScreen>
     _scrollToTop();
 
     if (session.isCompleted) {
+      unawaited(OwliSoundService.instance.playDeckComplete());
       unawaited(_saveCompletedSession());
+    } else if (result == StudyResult.gotIt) {
+      unawaited(OwliSoundService.instance.playGotIt());
     }
   }
 
@@ -295,6 +302,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
 
     setState(() {
       _saveState = _SessionSaveState.saving;
+      _saveErrorMessage = null;
     });
 
     try {
@@ -308,7 +316,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
         _saveState = _SessionSaveState.saved;
       });
     } catch (error, stackTrace) {
-      debugPrint('Study session save failed: ${error.runtimeType}');
+      debugPrint('Study session save failed: $error');
       debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) {
@@ -316,9 +324,33 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       }
 
       setState(() {
+        _saveErrorMessage = _describeSaveError(error);
         _saveState = _SessionSaveState.failed;
       });
     }
+  }
+
+  String _describeSaveError(Object error) {
+    if (error is FirebaseException) {
+      switch (error.code) {
+        case 'permission-denied':
+          return 'Firebase denied this save. Confirm your email is verified, ';
+        case 'unauthenticated':
+          return 'Your sign-in expired. Sign in again, then retry.';
+        case 'unavailable':
+        case 'deadline-exceeded':
+          return 'Firebase could not be reached. Check your connection and retry.';
+        case 'failed-precondition':
+          return 'Firebase needs a database setup change before this can be saved. '
+              'Check the app logs for details.';
+        default:
+          return error.message ?? 'Firebase could not save these results.';
+      }
+    }
+    if (error is StateError || error is ArgumentError || error is FormatException) {
+      return error.toString();
+    }
+    return 'The save failed (${error.runtimeType}). Check the app logs and retry.';
   }
 
   void _restartSession() {
@@ -1186,11 +1218,11 @@ class _StudySessionScreenState extends State<StudySessionScreen>
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Your answers are still available. '
-            'Check your connection and try again.',
+          Text(
+            _saveErrorMessage ??
+                'Your answers are still available. Check your connection and retry.',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: AppColors.mutedPlum,
               fontSize: 14,
               fontWeight: FontWeight.w500,

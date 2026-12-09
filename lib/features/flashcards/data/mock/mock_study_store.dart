@@ -1,6 +1,9 @@
 import '../../domain/models/deck.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/study_progress.dart';
+import '../../domain/models/study_goal.dart';
+import '../../domain/models/study_streak.dart';
+import '../../domain/services/spaced_repetition_scheduler.dart';
 import 'mock_decks.dart';
 
 class MockStudyStore {
@@ -9,6 +12,8 @@ class MockStudyStore {
   final List<Flashcard> _flashcards = List<Flashcard>.of(mockFlashcards);
 
   final Map<(String, String, String), StudyProgress> _studyProgress = {};
+  final Map<(String, String), Map<String, int>> _studyDays = {};
+  final Map<String, StudyGoal> _studyGoals = {};
 
   int _nextDeckId = 1;
   int _nextCardId = 1;
@@ -88,11 +93,34 @@ class MockStudyStore {
       description: description.trim(),
       createdAt: existingDeck.createdAt,
       updatedAt: DateTime.now(),
+      isDeleting: existingDeck.isDeleting,
+      isArchived: existingDeck.isArchived,
+      deletedAt: existingDeck.deletedAt,
+      purgeAt: existingDeck.purgeAt,
     );
 
     _decks[index] = updatedDeck;
 
     return updatedDeck;
+  }
+
+  void updateDeckLifecycle(
+    String deckId, {
+    bool? isArchived,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
+    DateTime? purgeAt,
+    bool clearPurgeAt = false,
+  }) {
+    final int index = _decks.indexWhere((Deck deck) => deck.id == deckId);
+    if (index == -1) throw StateError('Deck not found.');
+    _decks[index] = _decks[index].copyWith(
+      isArchived: isArchived,
+      deletedAt: deletedAt,
+      clearDeletedAt: clearDeletedAt,
+      purgeAt: purgeAt,
+      clearPurgeAt: clearPurgeAt,
+    );
   }
 
   void deleteDeck(String deckId) {
@@ -215,6 +243,7 @@ class MockStudyStore {
     required String deckId,
     required Map<String, StudyResult> results,
     DateTime? reviewedAt,
+    int focusMinutes = 0,
   }) {
     if (userId.trim().isEmpty) {
       throw ArgumentError('User ID cannot be empty.');
@@ -235,19 +264,81 @@ class MockStudyStore {
       _findFlashcardIndex(deckId: deckId, cardId: cardId);
     }
 
-    final timestamp = reviewedAt ?? DateTime.now();
+    final DateTime timestamp = (reviewedAt ?? DateTime.now()).toUtc();
 
     for (final entry in results.entries) {
-      final progress = StudyProgress(
+      final StudyProgress? previous = progressForCard(
         userId: userId,
         deckId: deckId,
         cardId: entry.key,
-        lastResult: entry.value,
-        lastReviewedAt: timestamp,
+      );
+      final StudyProgress progress = SpacedRepetitionScheduler.schedule(
+        userId: userId,
+        deckId: deckId,
+        cardId: entry.key,
+        result: entry.value,
+        reviewedAt: timestamp,
+        previous: previous,
       );
 
       _studyProgress[(userId, deckId, entry.key)] = progress;
     }
+    recordStudyActivity(userId: userId, cardsReviewed: results.length);
+    if (focusMinutes > 0) {
+      recordStudyActivity(userId: userId, focusMinutes: focusMinutes);
+    }
+  }
+
+  void recordStudyActivity({
+    required String userId,
+    int cardsReviewed = 0,
+    int focusMinutes = 0,
+    DateTime? date,
+  }) {
+    if (cardsReviewed < 0 || focusMinutes < 0) {
+      throw ArgumentError('Study activity totals cannot be negative.');
+    }
+    if (cardsReviewed == 0 && focusMinutes == 0) return;
+    final DateTime day = date ?? DateTime.now();
+    final String dayKey =
+        '${day.year.toString().padLeft(4, '0')}'
+        '${day.month.toString().padLeft(2, '0')}'
+        '${day.day.toString().padLeft(2, '0')}';
+    final Map<String, int> totals = _studyDays.putIfAbsent(
+      (userId, dayKey),
+      () => <String, int>{'cardsReviewed': 0, 'focusMinutes': 0},
+    );
+    totals['cardsReviewed'] = totals['cardsReviewed']! + cardsReviewed;
+    totals['focusMinutes'] = totals['focusMinutes']! + focusMinutes;
+  }
+
+  StudyStreak studyStreak(String userId) =>
+      StudyStreak.fromDailyActivities(
+        _studyDays.entries
+            .where((entry) => entry.key.$1 == userId)
+            .map((entry) => <String, Object?>{
+                  'dayKey': entry.key.$2,
+                  ...entry.value,
+                }),
+      );
+
+  List<Map<String, Object?>> studyActivities(String userId) =>
+      _studyDays.entries
+          .where((entry) => entry.key.$1 == userId)
+          .map(
+            (entry) => <String, Object?>{
+              'dayKey': entry.key.$2,
+              'cardsReviewed': entry.value['cardsReviewed'] ?? 0,
+              'focusMinutes': entry.value['focusMinutes'] ?? 0,
+            },
+          )
+          .toList(growable: false);
+
+  StudyGoal studyGoal(String userId) =>
+      _studyGoals[userId] ?? StudyGoal.defaults;
+
+  void setStudyGoal(String userId, StudyGoal goal) {
+    _studyGoals[userId] = goal;
   }
 
   StudyProgress? progressForCard({
