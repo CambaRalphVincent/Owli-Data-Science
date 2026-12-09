@@ -142,9 +142,15 @@ class StudyBubbleService {
   @visibleForTesting
   bool allowChannelInTests = false;
 
-  static bool get _isFlutterTestBinding => WidgetsBinding.instance.runtimeType
-      .toString()
-      .contains('TestWidgetsFlutterBinding');
+  static bool get _isFlutterTestBinding {
+    try {
+      return WidgetsBinding.instance.runtimeType.toString().contains(
+        'TestWidgetsFlutterBinding',
+      );
+    } catch (_) {
+      return true;
+    }
+  }
 
   bool get isAndroidSupported =>
       !kIsWeb &&
@@ -273,6 +279,37 @@ class StudyBubbleService {
       // Safe no-op in tests.
     } on PlatformException {
       // Ignore native update errors; config remains persisted locally.
+    }
+  }
+
+  /// Syncs a Pomodoro state snapshot to the native Study Bubble overlay so it
+  /// can render a live progress ring and adapt the Doomscroll Shield locally
+  /// with zero per-second channel traffic.
+  Future<void> syncPomodoroState({
+    required bool isActive,
+    required bool isRunning,
+    required bool isBreak,
+    required int remainingSeconds,
+    required int totalSeconds,
+    required int? endTimeMs,
+  }) async {
+    if (!isAndroidSupported) return;
+    try {
+      await _channel.invokeMethod<bool>(
+        'syncPomodoroState',
+        <String, Object?>{
+          'isActive': isActive,
+          'isRunning': isRunning,
+          'isBreak': isBreak,
+          'remainingSeconds': remainingSeconds,
+          'totalSeconds': totalSeconds,
+          'endTimeMs': endTimeMs,
+        },
+      );
+    } on MissingPluginException {
+      // Safe no-op on non-Android platforms and tests.
+    } on PlatformException {
+      // Non-fatal; overlay will resync on the next state transition.
     }
   }
 

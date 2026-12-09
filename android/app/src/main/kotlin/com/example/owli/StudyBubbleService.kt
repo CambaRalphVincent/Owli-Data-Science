@@ -20,6 +20,7 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -70,6 +71,9 @@ class StudyBubbleService : Service() {
     private var owliMascotBitmap: Bitmap? = null
 
     private var bubbleView: View? = null
+    private var orbContainerView: FrameLayout? = null
+    private var pomodoroRingView: PomodoroRingView? = null
+    private var pomodoroPillView: TextView? = null
     private var dueBadgeView: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
 
@@ -94,10 +98,63 @@ class StudyBubbleService : Service() {
     private var watchedPackages: Set<String> = emptySet()
     private var thresholdMinutes: Int = 15
 
+    private var pomodoroActive: Boolean = false
+    private var pomodoroRunning: Boolean = false
+    private var pomodoroIsBreak: Boolean = false
+    private var pomodoroRemainingSec: Int = 0
+    private var pomodoroTotalSec: Int = 0
+    private var pomodoroEndTimeMs: Long = 0L
+    private var breakOverNudgeSentForEndTimeMs: Long = 0L
+    private var breakPulsePhase: Boolean = false
+
+    private var focusGraceStartMs: Long = 0L
+
     private val shieldPollRunnable = object : Runnable {
         override fun run() {
             checkDoomscrollShield()
-            mainHandler.postDelayed(this, SHIELD_POLL_INTERVAL_MS)
+            if (shieldEnabled && watchedPackages.isNotEmpty()) {
+                mainHandler.postDelayed(this, currentShieldPollIntervalMs())
+            }
+        }
+    }
+
+    private val pomodoroTickRunnable = object : Runnable {
+        override fun run() {
+            if (!pomodoroActive) return
+            val now = System.currentTimeMillis()
+            val remaining = computeEffectiveRemainingSeconds(now)
+
+            if (pomodoroRunning && remaining <= 0) {
+                val wasBreak = pomodoroIsBreak
+                val completedEndTimeMs = pomodoroEndTimeMs
+                pomodoroActive = false
+                pomodoroRunning = false
+                pomodoroRemainingSec = 0
+                breakPulsePhase = false
+                resetFocusGraceTracking()
+                updatePomodoroBubbleVisuals()
+                restartShieldPoller()
+                if (
+                    wasBreak &&
+                    completedEndTimeMs > 0L &&
+                    breakOverNudgeSentForEndTimeMs != completedEndTimeMs
+                ) {
+                    breakOverNudgeSentForEndTimeMs = completedEndTimeMs
+                    handleBreakFinished(now)
+                }
+                return
+            }
+
+            if (pomodoroIsBreak && pomodoroRunning && remaining in 1..BREAK_FINAL_WARNING_SEC) {
+                breakPulsePhase = !breakPulsePhase
+            } else {
+                breakPulsePhase = false
+            }
+
+            updatePomodoroBubbleVisuals()
+            if (pomodoroRunning) {
+                mainHandler.postDelayed(this, POMODORO_TICK_INTERVAL_MS)
+            }
         }
     }
 
@@ -131,6 +188,7 @@ class StudyBubbleService : Service() {
         reloadStateFromPrefs()
         ensureBubbleVisible()
         updateDueCountBadge()
+        restartPomodoroTicker()
         restartShieldPoller()
 
         when (action) {
@@ -158,7 +216,9 @@ class StudyBubbleService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(shieldPollRunnable)
+        mainHandler.removeCallbacks(pomodoroTickRunnable)
         mainHandler.removeCallbacks(speechAutoDismissRunnable)
+        resetFocusGraceTracking()
         cancelPendingBubbleReturn()
         removeSpeechBubble(clearPreviewIfIdle = false)
         removeQuizOverlay(clearPreviewIfIdle = false)
@@ -175,11 +235,13 @@ class StudyBubbleService : Service() {
     private fun handleForegroundStateChanged(inForeground: Boolean) {
         if (inForeground) {
             previewOverride = false
+            resetFocusGraceTracking()
             cancelPendingBubbleReturn()
             removeSpeechBubble(clearPreviewIfIdle = false)
             removeQuizOverlay(clearPreviewIfIdle = false)
             hideBubbleImmediately()
         } else {
+            updatePomodoroBubbleVisuals()
             revealBubble(animate = true)
         }
     }
@@ -347,40 +409,185 @@ class StudyBubbleService : Service() {
         if (currentCardIndex >= dueCards.size) {
             currentCardIndex = 0
         }
+
+        pomodoroActive = prefs.getBoolean(KEY_POMODORO_ACTIVE, false)
+        pomodoroRunning = prefs.getBoolean(KEY_POMODORO_RUNNING, false)
+        pomodoroIsBreak = prefs.getBoolean(KEY_POMODORO_IS_BREAK, false)
+        pomodoroRemainingSec = prefs.getInt(KEY_POMODORO_REMAINING_SEC, 0).coerceAtLeast(0)
+        pomodoroTotalSec = prefs.getInt(KEY_POMODORO_TOTAL_SEC, 0).coerceAtLeast(0)
+        pomodoroEndTimeMs = prefs.getLong(KEY_POMODORO_END_TIME_MS, 0L)
+
+        val now = System.currentTimeMillis()
+        if (pomodoroActive && pomodoroRunning && pomodoroEndTimeMs > 0L && pomodoroEndTimeMs <= now) {
+            // Stale running deadline from an earlier session; treat as idle.
+            pomodoroActive = false
+            pomodoroRunning = false
+            pomodoroRemainingSec = 0
+        }
+        if (!isFocusActiveNow(now)) {
+            resetFocusGraceTracking()
+        }
+    }
+
+    private fun isFocusActiveNow(nowMs: Long): Boolean {
+        if (!pomodoroActive || pomodoroIsBreak || !pomodoroRunning) return false
+        return pomodoroEndTimeMs <= 0L || pomodoroEndTimeMs > nowMs
+    }
+
+    private fun isBreakActiveNow(nowMs: Long): Boolean {
+        if (!pomodoroActive || !pomodoroIsBreak || !pomodoroRunning) return false
+        return pomodoroEndTimeMs <= 0L || pomodoroEndTimeMs > nowMs
+    }
+
+    private fun resetFocusGraceTracking() {
+        focusGraceStartMs = 0L
+    }
+
+    private fun currentShieldPollIntervalMs(): Long {
+        return if (isFocusActiveNow(System.currentTimeMillis())) {
+            FOCUS_SHIELD_POLL_INTERVAL_MS
+        } else {
+            SHIELD_POLL_INTERVAL_MS
+        }
     }
 
     private fun restartShieldPoller() {
         mainHandler.removeCallbacks(shieldPollRunnable)
-        if (shieldEnabled && watchedPackages.isNotEmpty()) {
-            mainHandler.postDelayed(shieldPollRunnable, SHIELD_POLL_INTERVAL_MS)
+        if (!shieldEnabled || watchedPackages.isEmpty()) {
+            resetFocusGraceTracking()
+            return
         }
+        mainHandler.postDelayed(shieldPollRunnable, currentShieldPollIntervalMs())
+    }
+
+    private fun restartPomodoroTicker() {
+        mainHandler.removeCallbacks(pomodoroTickRunnable)
+        breakPulsePhase = false
+        updatePomodoroBubbleVisuals()
+        if (pomodoroActive && pomodoroRunning) {
+            mainHandler.postDelayed(pomodoroTickRunnable, POMODORO_TICK_INTERVAL_MS)
+        }
+    }
+
+    private fun computeEffectiveRemainingSeconds(nowMs: Long): Int {
+        if (!pomodoroActive) return 0
+        if (pomodoroRunning && pomodoroEndTimeMs > 0L) {
+            val diffMs = pomodoroEndTimeMs - nowMs
+            if (diffMs <= 0L) return 0
+            val sec = ((diffMs + 999L) / 1000L).toInt()
+            return if (pomodoroTotalSec > 0) sec.coerceAtMost(pomodoroTotalSec) else sec
+        }
+        return pomodoroRemainingSec.coerceAtLeast(0)
+    }
+
+    private fun formatTimerText(seconds: Int): String {
+        val safe = seconds.coerceAtLeast(0)
+        val mins = safe / 60
+        val secs = safe % 60
+        return "%02d:%02d".format(mins, secs)
+    }
+
+    private fun updatePomodoroBubbleVisuals() {
+        val orbContainer = orbContainerView
+        val ring = pomodoroRingView
+        val pill = pomodoroPillView
+
+        if (!pomodoroActive) {
+            // Idle: keep the floating Owli bubble looking identical to the standard gold-rim orb.
+            (orbContainer?.background as? GradientDrawable)?.setStroke(
+                dpf(2.5f),
+                Color.parseColor("#F5B041"),
+            )
+            ring?.visibility = View.GONE
+            pill?.visibility = View.GONE
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val remaining = computeEffectiveRemainingSeconds(now)
+        val total = pomodoroTotalSec.coerceAtLeast(1)
+        val progress = (remaining.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+
+        val focusGold = Color.parseColor("#F5B041")
+        val breakAqua = Color.parseColor("#22D3EE")
+        val accentColor = when {
+            !pomodoroIsBreak -> focusGold
+            remaining in 1..BREAK_FINAL_WARNING_SEC -> {
+                val urgency = ((BREAK_FINAL_WARNING_SEC - remaining).toFloat() /
+                    BREAK_FINAL_WARNING_SEC.toFloat()).coerceIn(0f, 1f)
+                val pulseBoost = if (breakPulsePhase) 0.28f else 0f
+                blendColors(breakAqua, focusGold, (0.30f + urgency * 0.55f + pulseBoost).coerceIn(0f, 1f))
+            }
+            else -> breakAqua
+        }
+
+        // Subdue the orb's static stroke while the live Pomodoro progress ring is active.
+        (orbContainer?.background as? GradientDrawable)?.setStroke(
+            dpf(1.5f),
+            Color.argb(65, 255, 255, 255),
+        )
+
+        ring?.let {
+            it.updateProgress(progress = progress, color = accentColor)
+            it.visibility = View.VISIBLE
+        }
+
+        pill?.let {
+            val formatted = formatTimerText(remaining)
+            it.text = if (pomodoroRunning) formatted else "⏸ $formatted"
+            (it.background as? GradientDrawable)?.setStroke(dpf(1.2f), accentColor)
+            it.visibility = View.VISIBLE
+        }
+    }
+
+    private fun handleBreakFinished(nowMs: Long) {
+        if (isAppInForeground) return
+        if (!shieldEnabled || watchedPackages.isEmpty()) return
+        if (quizOverlayView != null || isAnimatingOverlay) return
+        if (!hasUsageAccessPermission(this)) return
+
+        val usageStatsManager =
+            getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
+        val foregroundPackage = detectCurrentForegroundPackage(usageStatsManager, nowMs)
+            ?: return
+        if (foregroundPackage !in watchedPackages) return
+
+        revealBubble(animate = true)
+        showSpeechBubble(BREAK_OVER_SPEECH_NUDGE_MESSAGE)
     }
 
     private fun ensureBubbleVisible() {
         if (bubbleView != null) return
 
         val orbSizePx = dp(64)
-        val windowSizePx = dp(72)
+        val orbAreaSizePx = dp(72)
         val metrics = resources.displayMetrics
         val marginPx = dp(10)
 
         val params = WindowManager.LayoutParams(
-            windowSizePx,
-            windowSizePx,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = metrics.widthPixels - windowSizePx - marginPx
+            x = metrics.widthPixels - orbAreaSizePx - marginPx
             y = (metrics.heightPixels * 0.28f).toInt()
         }
 
-        val root = FrameLayout(this).apply {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             clipChildren = false
             clipToPadding = false
             visibility = if (isAppInForeground && !previewOverride) View.GONE else View.VISIBLE
+        }
+
+        val orbArea = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
         }
 
         // Polished 64dp Cosmic Purple gradient orb with 2.5dp luminous gold rim
@@ -400,6 +607,7 @@ class StudyBubbleService : Service() {
             val inset = dpf(2.5f)
             setPadding(inset, inset, inset, inset)
         }
+        orbContainerView = orbContainer
 
         val iconView = ImageView(this).apply {
             bindMascotImage(this)
@@ -419,8 +627,22 @@ class StudyBubbleService : Service() {
             ),
         )
 
-        root.addView(
+        orbArea.addView(
             orbContainer,
+            FrameLayout.LayoutParams(orbSizePx, orbSizePx, Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = dp(2)
+                bottomMargin = dp(2)
+            },
+        )
+
+        // Live Pomodoro circular progress arc overlaid cleanly on the 64dp orb rim
+        val ringView = PomodoroRingView(this).apply {
+            elevation = dp(9).toFloat()
+            visibility = View.GONE
+        }
+        pomodoroRingView = ringView
+        orbArea.addView(
+            ringView,
             FrameLayout.LayoutParams(orbSizePx, orbSizePx, Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(2)
                 bottomMargin = dp(2)
@@ -443,7 +665,7 @@ class StudyBubbleService : Service() {
             setPadding(dp(5), 0, dp(5), 0)
             visibility = View.GONE
         }
-        root.addView(
+        orbArea.addView(
             badge,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -455,6 +677,40 @@ class StudyBubbleService : Service() {
             },
         )
         dueBadgeView = badge
+
+        root.addView(
+            orbArea,
+            LinearLayout.LayoutParams(orbAreaSizePx, orbAreaSizePx),
+        )
+
+        // Compact dark cosmic countdown pill tucked directly beneath the orb when Pomodoro is active
+        val timerPill = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            includeFontPadding = false
+            fontFeatureSettings = "tnum"
+            background = GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.argb(235, 34, 15, 78))
+                setStroke(dpf(1.2f), Color.parseColor("#F5B041"))
+            }
+            elevation = dp(8).toFloat()
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            visibility = View.GONE
+        }
+        pomodoroPillView = timerPill
+        root.addView(
+            timerPill,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(4)
+            },
+        )
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var initialX = 0
@@ -485,10 +741,12 @@ class StudyBubbleService : Service() {
                     if (isDragging) {
                         val screenW = resources.displayMetrics.widthPixels
                         val screenH = resources.displayMetrics.heightPixels
-                        currentParams.x = (initialX + dx).coerceIn(0, screenW - windowSizePx)
+                        val currentW = root.width.takeIf { it > 0 } ?: orbAreaSizePx
+                        val currentH = root.height.takeIf { it > 0 } ?: orbAreaSizePx
+                        currentParams.x = (initialX + dx).coerceIn(0, (screenW - currentW).coerceAtLeast(0))
                         currentParams.y = (initialY + dy).coerceIn(
                             dp(24),
-                            screenH - windowSizePx - dp(48),
+                            (screenH - currentH - dp(48)).coerceAtLeast(dp(24)),
                         )
                         try {
                             windowManager.updateViewLayout(root, currentParams)
@@ -512,7 +770,8 @@ class StudyBubbleService : Service() {
                             toggleQuizOverlay()
                         }
                     } else {
-                        snapBubbleToEdge(root, currentParams, windowSizePx)
+                        val currentW = root.width.takeIf { it > 0 } ?: orbAreaSizePx
+                        snapBubbleToEdge(root, currentParams, currentW)
                     }
                     true
                 }
@@ -526,6 +785,9 @@ class StudyBubbleService : Service() {
             windowManager.addView(root, params)
         } catch (_: Exception) {
             bubbleView = null
+            orbContainerView = null
+            pomodoroRingView = null
+            pomodoroPillView = null
             bubbleParams = null
             dueBadgeView = null
         }
@@ -582,7 +844,7 @@ class StudyBubbleService : Service() {
         val metrics = resources.displayMetrics
         val screenW = metrics.widthPixels
         val screenH = metrics.heightPixels
-        val bubbleWindowPx = dp(72)
+        val bubbleWindowPx = bubbleView?.width?.takeIf { it > 0 } ?: dp(76)
         val isDockedRight = (anchor.x + bubbleWindowPx / 2) >= (screenW / 2)
 
         val tooltipWidth = min(dp(236), screenW - bubbleWindowPx - dp(20))
@@ -788,19 +1050,20 @@ class StudyBubbleService : Service() {
     }
 
     private fun getBubbleScreenCenter(): Pair<Float, Float> {
-        val view = bubbleView
+        val targetView = orbContainerView?.takeIf { it.isAttachedToWindow && it.width > 0 && it.height > 0 }
+            ?: bubbleView
         val params = bubbleParams
         val fallbackSize = dp(72).toFloat()
-        if (view != null && view.isAttachedToWindow && view.width > 0 && view.height > 0) {
+        if (targetView != null && targetView.isAttachedToWindow && targetView.width > 0 && targetView.height > 0) {
             val loc = IntArray(2)
-            view.getLocationOnScreen(loc)
-            val centerX = loc[0] + (view.width * view.scaleX) / 2f
-            val centerY = loc[1] + (view.height * view.scaleY) / 2f
+            targetView.getLocationOnScreen(loc)
+            val centerX = loc[0] + (targetView.width * targetView.scaleX) / 2f
+            val centerY = loc[1] + (targetView.height * targetView.scaleY) / 2f
             return centerX to centerY
         }
         if (params != null) {
-            val w = if (view != null && view.width > 0) view.width.toFloat() else fallbackSize
-            val h = if (view != null && view.height > 0) view.height.toFloat() else fallbackSize
+            val w = if (targetView != null && targetView.width > 0) targetView.width.toFloat() else fallbackSize
+            val h = if (targetView != null && targetView.height > 0) targetView.height.toFloat() else fallbackSize
             return (params.x + w / 2f) to (params.y + h / 2f)
         }
         val metrics = resources.displayMetrics
@@ -1850,23 +2113,67 @@ class StudyBubbleService : Service() {
     }
 
     private fun checkDoomscrollShield() {
-        if (isAppInForeground) return
-        if (!shieldEnabled || watchedPackages.isEmpty()) return
+        if (isAppInForeground) {
+            resetFocusGraceTracking()
+            return
+        }
+        if (!shieldEnabled || watchedPackages.isEmpty()) {
+            resetFocusGraceTracking()
+            return
+        }
         if (quizOverlayView != null || speechBubbleView != null || isAnimatingOverlay) return
-        if (dueCards.isEmpty()) return
         if (!hasUsageAccessPermission(this)) return
 
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        val lastNudgeMs = prefs.getLong(KEY_LAST_NUDGE_MS, 0L)
-        if (now - lastNudgeMs < SHIELD_COOLDOWN_MS) return
+
+        // State 1 — Break Active: pause Doomscroll Shield nudges for guilt-free break scrolling.
+        // Break completion is handled immediately by pomodoroTickRunnable -> handleBreakFinished().
+        if (isBreakActiveNow(now)) {
+            resetFocusGraceTracking()
+            return
+        }
 
         val usageStatsManager =
             getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
-
         val foregroundPackage = detectCurrentForegroundPackage(usageStatsManager, now)
-            ?: return
-        if (foregroundPackage !in watchedPackages) return
+        val inWatchedApp = foregroundPackage != null && foregroundPackage in watchedPackages
+
+        // State 2 — Focus Active: poll every 10s, allow a 30s grace period for quick replies,
+        // then nudge with a 2-minute cooldown.
+        if (isFocusActiveNow(now)) {
+            if (!inWatchedApp) {
+                resetFocusGraceTracking()
+                return
+            }
+            if (focusGraceStartMs == 0L) {
+                focusGraceStartMs = now
+                return
+            }
+            if (now - focusGraceStartMs < FOCUS_GRACE_PERIOD_MS) {
+                return
+            }
+
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val lastFocusNudgeMs = prefs.getLong(KEY_FOCUS_LAST_NUDGE_MS, 0L)
+            if (now - lastFocusNudgeMs < FOCUS_SHIELD_COOLDOWN_MS) return
+
+            val remainingSec = computeEffectiveRemainingSeconds(now)
+            val minsLeft = ((remainingSec + 59) / 60).coerceAtLeast(1)
+            prefs.edit().putLong(KEY_FOCUS_LAST_NUDGE_MS, now).apply()
+            focusGraceStartMs = 0L
+            revealBubble(animate = true)
+            showSpeechBubble("Focus active (${minsLeft}m left) — knock out 2 quick cards instead?")
+            return
+        }
+
+        // State 3 — Pomodoro Idle (or Paused): standard thresholdMinutes + 15-minute cooldown.
+        resetFocusGraceTracking()
+        if (dueCards.isEmpty()) return
+        if (!inWatchedApp) return
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastNudgeMs = prefs.getLong(KEY_LAST_NUDGE_MS, 0L)
+        if (now - lastNudgeMs < SHIELD_COOLDOWN_MS) return
 
         val thresholdMs = thresholdMinutes * 60_000L
         val windowStart = now - maxOf(thresholdMs * 2L, 60L * 60_000L)
@@ -1909,6 +2216,9 @@ class StudyBubbleService : Service() {
     private fun removeBubbleView() {
         val view = bubbleView ?: return
         bubbleView = null
+        orbContainerView = null
+        pomodoroRingView = null
+        pomodoroPillView = null
         bubbleParams = null
         dueBadgeView = null
         view.animate().cancel()
@@ -2150,6 +2460,46 @@ class StudyBubbleService : Service() {
         }
     }
 
+    /** Circular progress ring overlaid on the 64dp floating Owli orb during Pomodoro sessions. */
+    private class PomodoroRingView(context: Context) : View(context) {
+        private val density = context.resources.displayMetrics.density
+        private val arcBounds = RectF()
+        private var progress: Float = 1f
+
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.0f * density
+            color = Color.argb(68, 255, 255, 255)
+        }
+
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f * density
+            strokeCap = Paint.Cap.ROUND
+            color = Color.parseColor("#F5B041")
+        }
+
+        fun updateProgress(progress: Float, color: Int) {
+            this.progress = progress.coerceIn(0f, 1f)
+            arcPaint.color = color
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val inset = arcPaint.strokeWidth / 2f
+            arcBounds.set(
+                inset,
+                inset,
+                width.toFloat() - inset,
+                height.toFloat() - inset,
+            )
+            canvas.drawArc(arcBounds, 0f, 360f, false, trackPaint)
+            if (progress > 0f) {
+                canvas.drawArc(arcBounds, -90f, 360f * progress, false, arcPaint)
+            }
+        }
+    }
+
     /** Subtle top-right 4-point star sparkles decorating the Cosmic quiz shell. */
     private class CosmicSparkleAccentView(context: Context) : View(context) {
         private val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2186,6 +2536,16 @@ class StudyBubbleService : Service() {
         }
     }
 
+    private fun blendColors(fromColor: Int, toColor: Int, ratio: Float): Int {
+        val t = ratio.coerceIn(0f, 1f)
+        val inv = 1f - t
+        val a = (Color.alpha(fromColor) * inv + Color.alpha(toColor) * t).toInt()
+        val r = (Color.red(fromColor) * inv + Color.red(toColor) * t).toInt()
+        val g = (Color.green(fromColor) * inv + Color.green(toColor) * t).toInt()
+        val b = (Color.blue(fromColor) * inv + Color.blue(toColor) * t).toInt()
+        return Color.argb(a, r, g, b)
+    }
+
     companion object {
         const val ACTION_START = "com.example.owli.action.START_STUDY_BUBBLE"
         const val ACTION_STOP = "com.example.owli.action.STOP_STUDY_BUBBLE"
@@ -2198,11 +2558,18 @@ class StudyBubbleService : Service() {
         private const val NOTIFICATION_CHANNEL_ID = "owli_study_bubble_channel"
         private const val NOTIFICATION_ID = 4208
         private const val SHIELD_POLL_INTERVAL_MS = 30_000L
+        private const val FOCUS_SHIELD_POLL_INTERVAL_MS = 10_000L
         private const val SHIELD_COOLDOWN_MS = 15L * 60_000L
+        private const val FOCUS_SHIELD_COOLDOWN_MS = 2L * 60_000L
+        private const val FOCUS_GRACE_PERIOD_MS = 30_000L
+        private const val POMODORO_TICK_INTERVAL_MS = 1_000L
+        private const val BREAK_FINAL_WARNING_SEC = 60
         private const val SPEECH_AUTO_DISMISS_MS = 10_000L
 
         private const val DEFAULT_SPEECH_NUDGE_MESSAGE =
             "Scrolling for a bit? Tap for 3 quick cards ✨"
+        private const val BREAK_OVER_SPEECH_NUDGE_MESSAGE =
+            "Break's over! Jump back in or knock out 3 quick cards ✨"
         private const val DEFAULT_QUIZ_NUDGE_MESSAGE =
             "You've been scrolling — knock out 3 quick cards?"
 
@@ -2213,6 +2580,13 @@ class StudyBubbleService : Service() {
         private const val KEY_SHIELD_PACKAGES = "shield_packages"
         private const val KEY_SHIELD_THRESHOLD_MINUTES = "shield_threshold_minutes"
         private const val KEY_LAST_NUDGE_MS = "last_nudge_ms"
+        private const val KEY_FOCUS_LAST_NUDGE_MS = "focus_last_nudge_ms"
+        private const val KEY_POMODORO_ACTIVE = "pomodoro_active"
+        private const val KEY_POMODORO_RUNNING = "pomodoro_running"
+        private const val KEY_POMODORO_IS_BREAK = "pomodoro_is_break"
+        private const val KEY_POMODORO_REMAINING_SEC = "pomodoro_remaining_sec"
+        private const val KEY_POMODORO_TOTAL_SEC = "pomodoro_total_sec"
+        private const val KEY_POMODORO_END_TIME_MS = "pomodoro_end_time_ms"
 
         @Volatile
         var isRunning: Boolean = false
@@ -2273,6 +2647,26 @@ class StudyBubbleService : Service() {
                 .putBoolean(KEY_SHIELD_ENABLED, enabled)
                 .putStringSet(KEY_SHIELD_PACKAGES, watchedPackages.toSet())
                 .putInt(KEY_SHIELD_THRESHOLD_MINUTES, thresholdMinutes.coerceIn(1, 180))
+                .apply()
+        }
+
+        fun savePomodoroState(
+            context: Context,
+            isActive: Boolean,
+            isRunning: Boolean,
+            isBreak: Boolean,
+            remainingSeconds: Int,
+            totalSeconds: Int,
+            endTimeMs: Long?,
+        ) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_POMODORO_ACTIVE, isActive)
+                .putBoolean(KEY_POMODORO_RUNNING, isRunning)
+                .putBoolean(KEY_POMODORO_IS_BREAK, isBreak)
+                .putInt(KEY_POMODORO_REMAINING_SEC, remainingSeconds.coerceAtLeast(0))
+                .putInt(KEY_POMODORO_TOTAL_SEC, totalSeconds.coerceAtLeast(0))
+                .putLong(KEY_POMODORO_END_TIME_MS, endTimeMs ?: 0L)
                 .apply()
         }
 

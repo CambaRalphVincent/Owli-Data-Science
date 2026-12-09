@@ -2,6 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/services/study_bubble_service.dart';
 import '../repositories/study_repository.dart';
 
 /// Shared Pomodoro timer state synchronized across [HomeScreen],
@@ -35,6 +36,7 @@ class PomodoroTimerController extends ChangeNotifier {
   bool get isPaused => _isPaused;
   bool get isActive => _isRunning || _isPaused;
   bool get isBreak => _isBreak;
+  int? get endTimeMs => _isRunning ? _deadline?.millisecondsSinceEpoch : null;
   int get completionVersion => _completionVersion;
   bool? get lastCompletedWasFocus => _lastCompletedWasFocus;
 
@@ -67,6 +69,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _isPaused = false;
     _deadline = null;
     _remainingSeconds = totalSeconds;
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -78,6 +81,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _deadline = null;
     _isBreak = isBreak;
     _remainingSeconds = totalSeconds;
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -99,6 +103,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _deadline = DateTime.now().add(Duration(seconds: _remainingSeconds));
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -118,6 +123,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _isRunning = false;
     _isPaused = true;
     _deadline = null;
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -131,6 +137,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _deadline = DateTime.now().add(Duration(seconds: _remainingSeconds));
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -152,6 +159,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _deadline = null;
     _isBreak = false;
     _remainingSeconds = _selectedFocusMinutes * 60;
+    _syncPomodoroToBubble();
     notifyListeners();
   }
 
@@ -223,6 +231,20 @@ class PomodoroTimerController extends ChangeNotifier {
     _remainingSeconds = totalSeconds;
     _lastCompletedWasFocus = wasFocus;
     _completionVersion++;
+    _syncPomodoroToBubble();
     notifyListeners();
+  }
+
+  void _syncPomodoroToBubble() {
+    unawaited(
+      StudyBubbleService.instance.syncPomodoroState(
+        isActive: isActive,
+        isRunning: _isRunning,
+        isBreak: _isBreak,
+        remainingSeconds: _remainingSeconds,
+        totalSeconds: totalSeconds,
+        endTimeMs: endTimeMs,
+      ),
+    );
   }
 }

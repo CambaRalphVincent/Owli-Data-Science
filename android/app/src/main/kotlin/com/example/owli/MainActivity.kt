@@ -187,6 +187,27 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "syncPomodoroState" -> {
+                        val isActive = call.argument<Boolean>("isActive") ?: false
+                        val isRunning = call.argument<Boolean>("isRunning") ?: false
+                        val isBreak = call.argument<Boolean>("isBreak") ?: false
+                        val remainingSeconds = call.argument<Int>("remainingSeconds") ?: 0
+                        val totalSeconds = call.argument<Int>("totalSeconds") ?: 0
+                        val endTimeMs = call.argument<Number>("endTimeMs")?.toLong()
+                        StudyBubbleService.savePomodoroState(
+                            this@MainActivity,
+                            isActive = isActive,
+                            isRunning = isRunning,
+                            isBreak = isBreak,
+                            remainingSeconds = remainingSeconds,
+                            totalSeconds = totalSeconds,
+                            endTimeMs = endTimeMs,
+                        )
+                        if (StudyBubbleService.isRunning) {
+                            startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
+                        }
+                        result.success(true)
+                    }
                     "triggerTestNudge" -> {
                         if (!Settings.canDrawOverlays(this@MainActivity)) {
                             result.success(false)

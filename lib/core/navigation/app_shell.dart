@@ -161,6 +161,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    PomodoroTimerController.instance.handleAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       _flushOverlayRatings();
     }

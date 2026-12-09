@@ -260,5 +260,87 @@ void main() {
         expect(saved.lastResult, StudyResult.gotIt);
       },
     );
+
+    testWidgets(
+      'syncPomodoroState sends expected payload over study_bubble channel on direct call and timer transitions',
+      (WidgetTester tester) async {
+        const MethodChannel channel = MethodChannel(
+          StudyBubbleService.channelName,
+        );
+        final List<Map<Object?, Object?>> recordedPayloads =
+            <Map<Object?, Object?>>[];
+
+        StudyBubbleService.instance.allowChannelInTests = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'syncPomodoroState') {
+                recordedPayloads.add(
+                  Map<Object?, Object?>.from(
+                    call.arguments as Map<Object?, Object?>,
+                  ),
+                );
+                return true;
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        await StudyBubbleService.instance.syncPomodoroState(
+          isActive: true,
+          isRunning: true,
+          isBreak: false,
+          remainingSeconds: 1455,
+          totalSeconds: 1500,
+          endTimeMs: 1735000000000,
+        );
+
+        expect(recordedPayloads, hasLength(1));
+        expect(recordedPayloads.first, <Object?, Object?>{
+          'isActive': true,
+          'isRunning': true,
+          'isBreak': false,
+          'remainingSeconds': 1455,
+          'totalSeconds': 1500,
+          'endTimeMs': 1735000000000,
+        });
+
+        recordedPayloads.clear();
+
+        // Transition-only sync via PomodoroTimerController (zero per-second traffic)
+        final PomodoroTimerController timer = PomodoroTimerController.instance;
+        timer.start(focusMinutes: 25, isBreak: false);
+        await tester.pump();
+
+        expect(recordedPayloads, hasLength(1));
+        expect(recordedPayloads.last['isActive'], isTrue);
+        expect(recordedPayloads.last['isRunning'], isTrue);
+        expect(recordedPayloads.last['isBreak'], isFalse);
+        expect(recordedPayloads.last['totalSeconds'], 1500);
+        expect(recordedPayloads.last['endTimeMs'], isA<int>());
+
+        // Wait 3 seconds — ticking should NOT send extra channel calls.
+        await tester.pump(const Duration(seconds: 3));
+        expect(recordedPayloads, hasLength(1));
+
+        // Pause sends paused snapshot with null endTimeMs.
+        timer.pause();
+        await tester.pump();
+        expect(recordedPayloads, hasLength(2));
+        expect(recordedPayloads.last['isActive'], isTrue);
+        expect(recordedPayloads.last['isRunning'], isFalse);
+        expect(recordedPayloads.last['endTimeMs'], isNull);
+
+        // Reset sends idle snapshot.
+        timer.reset();
+        await tester.pump();
+        expect(recordedPayloads, hasLength(3));
+        expect(recordedPayloads.last['isActive'], isFalse);
+        expect(recordedPayloads.last['isRunning'], isFalse);
+        expect(recordedPayloads.last['endTimeMs'], isNull);
+      },
+    );
   });
 }
