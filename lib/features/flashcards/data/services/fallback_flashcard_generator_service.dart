@@ -29,10 +29,8 @@ class FallbackFlashcardGeneratorService implements FlashcardGeneratorService {
       );
     } on FlashcardGenerationException {
       rethrow;
-    } catch (error) {
-      debugPrint(
-        'Firebase AI Logic failed (${error.runtimeType}); using local fallback.',
-      );
+    } catch (e, st) {
+      debugPrint('Firebase AI Logic failed: $e\n$st');
     }
 
     return _local.generateFromNote(
