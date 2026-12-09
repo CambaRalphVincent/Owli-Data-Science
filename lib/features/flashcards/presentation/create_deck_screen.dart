@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:owli/core/widgets/cosmic_snackbar.dart';
 import 'package:owli/features/decks/data/deck_providers.dart';
 
 class CreateDeckScreen extends ConsumerStatefulWidget {
@@ -45,15 +44,19 @@ class _CreateDeckScreenState extends ConsumerState<CreateDeckScreen> {
         } else {
           _titleController.clear();
           _descriptionController.clear();
-          showCosmicSnackBar(context, 'Deck created successfully.');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Deck created successfully.')),
+          );
         }
       }
     } on FirebaseException catch (error) {
       if (mounted) {
-        showCosmicSnackBar(
-          context,
-          error.message ?? 'Could not save deck (${error.code}).',
-          isError: true,
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.message ?? 'Could not save deck (${error.code}).',
+            ),
+          ),
         );
       }
     } finally {
@@ -66,10 +69,8 @@ class _CreateDeckScreenState extends ConsumerState<CreateDeckScreen> {
       await FirebaseAuth.instance.signOut();
     } on FirebaseAuthException catch (error) {
       if (mounted) {
-        showCosmicSnackBar(
-          context,
-          error.message ?? 'Could not sign out.',
-          isError: true,
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Could not sign out.')),
         );
       }
     }

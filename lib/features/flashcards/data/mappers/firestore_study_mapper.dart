@@ -48,28 +48,6 @@ class FirestoreStudyMapper {
     return _requiredTimestamp(data, field);
   }
 
-  static int _optionalNonNegativeInt(
-    Map<String, dynamic> data,
-    String field, {
-    required int defaultValue,
-  }) {
-    final Object? value = data[field];
-    if (value == null) return defaultValue;
-    if (value is! int || value < 0) {
-      throw FormatException('$field must be a non-negative integer.');
-    }
-    return value;
-  }
-
-  static double _optionalEaseFactor(Map<String, dynamic> data) {
-    final Object? value = data['easeFactor'];
-    if (value == null) return 2.5;
-    if (value is! num || value < 1.3 || value > 4.0) {
-      throw const FormatException('easeFactor must be between 1.3 and 4.0.');
-    }
-    return value.toDouble();
-  }
-
   static String encodeStudyResult(StudyResult result) {
     return switch (result) {
       StudyResult.gotIt => 'gotIt',
@@ -92,9 +70,6 @@ class FirestoreStudyMapper {
     if (data.containsKey('deleting') && data['deleting'] is! bool) {
       throw const FormatException('deleting must be a boolean.');
     }
-    if (data.containsKey('isArchived') && data['isArchived'] is! bool) {
-      throw const FormatException('isArchived must be a boolean.');
-    }
 
     return Deck(
       id: _nonEmptyString(id, 'deckId'),
@@ -105,9 +80,6 @@ class FirestoreStudyMapper {
       createdAt: _requiredTimestamp(data, 'createdAt'),
       updatedAt: _requiredTimestamp(data, 'updatedAt'),
       isDeleting: data['deleting'] == true,
-      isArchived: data['isArchived'] == true,
-      deletedAt: _optionalTimestamp(data, 'deletedAt'),
-      purgeAt: _optionalTimestamp(data, 'purgeAt'),
     );
   }
 
@@ -120,9 +92,6 @@ class FirestoreStudyMapper {
       'createdAt': Timestamp.fromDate(deck.createdAt),
       'updatedAt': Timestamp.fromDate(deck.updatedAt),
       if (deck.isDeleting) 'deleting': true,
-      if (deck.isArchived) 'isArchived': true,
-      if (deck.deletedAt != null) 'deletedAt': Timestamp.fromDate(deck.deletedAt!),
-      if (deck.purgeAt != null) 'purgeAt': Timestamp.fromDate(deck.purgeAt!),
     };
   }
 
@@ -183,17 +152,6 @@ class FirestoreStudyMapper {
       lastResult: decodeStudyResult(data['lastResult']),
       lastReviewedAt: _requiredTimestamp(data, 'lastReviewedAt'),
       nextReviewAt: _optionalTimestamp(data, 'nextReviewAt'),
-      repetitionCount: _optionalNonNegativeInt(
-        data,
-        'repetitionCount',
-        defaultValue: data['lastResult'] == 'gotIt' ? 1 : 0,
-      ),
-      easeFactor: _optionalEaseFactor(data),
-      intervalDays: _optionalNonNegativeInt(
-        data,
-        'intervalDays',
-        defaultValue: 0,
-      ),
     );
   }
 
@@ -207,9 +165,6 @@ class FirestoreStudyMapper {
       'nextReviewAt': progress.nextReviewAt == null
           ? null
           : Timestamp.fromDate(progress.nextReviewAt!),
-      'repetitionCount': progress.repetitionCount,
-      'easeFactor': progress.easeFactor,
-      'intervalDays': progress.intervalDays,
     };
   }
 }

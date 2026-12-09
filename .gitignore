@@ -55,6 +55,3 @@ lib/firebase_options.dart
 /android/app/google-services.json
 /lib/firebase_options.dart
 tools/study-rules/node_modules/
-functions/node_modules/
-functions/.env*
-!functions/.env.example

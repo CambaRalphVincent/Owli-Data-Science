@@ -320,8 +320,8 @@ void main() {
       )!;
 
       expect(first.lastResult, StudyResult.gotIt);
-      expect(first.lastReviewedAt, reviewedAt.toUtc());
-      expect(first.nextReviewAt, reviewedAt.toUtc().add(const Duration(days: 1)));
+      expect(first.lastReviewedAt, reviewedAt);
+      expect(first.nextReviewAt, isNull);
     });
 
     test('Repeated review updates existing progress', () {
@@ -357,7 +357,7 @@ void main() {
       )!;
 
       expect(updated.lastResult, StudyResult.gotIt);
-      expect(updated.lastReviewedAt, updatedTime.toUtc());
+      expect(updated.lastReviewedAt, updatedTime);
 
       expect(
         store

@@ -27,6 +27,8 @@ class StudySessionController {
     }
   }
 
+  // SESSION INFORMATION
+
   int get totalCards => _cards.length;
 
   int get reviewedCards => _results.length;
@@ -40,6 +42,8 @@ class StudySessionController {
   int? get currentCardNumber => isCompleted ? null : _currentIndex + 1;
 
   Flashcard? get currentCard => isCompleted ? null : _cards[_currentIndex];
+
+  // LEARNING OUTCOMES
 
   int get gotItCount =>
       _results.values.where((result) => result == StudyResult.gotIt).length;
@@ -55,6 +59,8 @@ class StudySessionController {
     _cards.where((card) => _results[card.id] == StudyResult.stillLearning),
   );
 
+  // PROGRESS CALCULATIONS
+
   double get progress => reviewedCards / totalCards;
 
   double get completionPercentage => progress * 100;
@@ -67,6 +73,8 @@ class StudySessionController {
     return (gotItCount / reviewedCards) * 100;
   }
 
+  // ANSWER VISIBILITY
+
   void toggleAnswer() {
     if (isCompleted) {
       throw StateError('Study session is already completed.');
@@ -74,6 +82,8 @@ class StudySessionController {
 
     _isAnswerVisible = !_isAnswerVisible;
   }
+
+  // RATE CURRENT FLASHCARD
 
   void rateCurrentCard({required String cardId, required StudyResult result}) {
     if (isCompleted) {
@@ -99,6 +109,8 @@ class StudySessionController {
     _currentIndex++;
     _isAnswerVisible = false;
   }
+
+  // RESTART SESSION
 
   void restart() {
     _results.clear();
