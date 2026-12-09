@@ -9,7 +9,8 @@ import android.os.SystemClock
 /**
  * Lightweight native Android sound effects engine backed by [SoundPool].
  *
- * Preloads Owli's 6 subtle Cosmic WAV clips once on first use and respects:
+ * Preloads Owli's 6 subtle Cosmic WAV clips eagerly via [preload] (with an
+ * [SoundPool.OnLoadCompleteListener] fallback for cold starts) and respects:
  * 1. The persisted user toggle in `owli_study_bubble_prefs` (`sound_effects_enabled`).
  * 2. The system ringer mode ([AudioManager.RINGER_MODE_NORMAL] only; automatically
  *    silent on vibrate or mute).
@@ -31,9 +32,24 @@ object OwliSoundManager {
     private val lock = Any()
     private var soundPool: SoundPool? = null
     private val keyToSoundId = HashMap<String, Int>(6)
-    private val loadedSoundIds = HashSet<Int>(6)
-    private val pendingPlaySoundIds = HashSet<Int>(6)
+    private val loadedSampleIds: MutableSet<Int> = HashSet(6)
+    private var pendingSoundId: Int? = null
     private var lastPomodoroDoneElapsedMs: Long = 0L
+
+    /**
+     * Eagerly initializes [SoundPool] and starts decoding all `.wav` resources
+     * so clips are ready before the user's first interaction.
+     */
+    fun preload(context: Context) {
+        val appContext = context.applicationContext
+        try {
+            synchronized(lock) {
+                ensurePoolInitializedLocked(appContext)
+            }
+        } catch (_: Exception) {
+            // Audio preloading is best-effort and must never disrupt startup.
+        }
+    }
 
     fun isEnabled(context: Context): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(
@@ -71,11 +87,11 @@ object OwliSoundManager {
         try {
             synchronized(lock) {
                 val pool = ensurePoolInitializedLocked(appContext)
-                val soundId = keyToSoundId[soundKey] ?: return
-                if (loadedSoundIds.contains(soundId)) {
-                    pool.play(soundId, volume, volume, 1, 0, 1.0f)
+                val sampleId = keyToSoundId[soundKey] ?: return
+                if (loadedSampleIds.contains(sampleId)) {
+                    pool.play(sampleId, volume, volume, 1, 0, 1.0f)
                 } else {
-                    pendingPlaySoundIds.add(soundId)
+                    pendingSoundId = sampleId
                 }
             }
         } catch (_: Exception) {
@@ -91,23 +107,23 @@ object OwliSoundManager {
 
     private fun volumeForKey(soundKey: String): Float? {
         return when (soundKey) {
-            SOUND_FLIP -> 0.55f
-            SOUND_GOT_IT -> 0.70f
+            SOUND_FLIP -> 0.65f
+            SOUND_GOT_IT -> 0.72f
             SOUND_DECK_COMPLETE -> 0.75f
             SOUND_POMODORO_DONE -> 0.80f
-            SOUND_POP -> 0.65f
-            SOUND_HOOT -> 0.72f
+            SOUND_POP -> 0.70f
+            SOUND_HOOT -> 0.74f
             else -> null
         }
     }
 
-    private fun volumeForSoundIdLocked(soundId: Int): Float {
+    private fun volumeForSoundIdLocked(sampleId: Int): Float {
         for ((key, id) in keyToSoundId) {
-            if (id == soundId) {
-                return volumeForKey(key) ?: 0.65f
+            if (id == sampleId) {
+                return volumeForKey(key) ?: 0.70f
             }
         }
-        return 0.65f
+        return 0.70f
     }
 
     private fun ensurePoolInitializedLocked(appContext: Context): SoundPool {
@@ -115,7 +131,7 @@ object OwliSoundManager {
         if (existing != null) return existing
 
         val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
@@ -127,10 +143,11 @@ object OwliSoundManager {
         pool.setOnLoadCompleteListener { loadedPool, sampleId, status ->
             if (status != 0) return@setOnLoadCompleteListener
             var shouldPlay = false
-            var vol = 0.65f
+            var vol = 0.70f
             synchronized(lock) {
-                loadedSoundIds.add(sampleId)
-                if (pendingPlaySoundIds.remove(sampleId)) {
+                loadedSampleIds.add(sampleId)
+                if (pendingSoundId == sampleId) {
+                    pendingSoundId = null
                     shouldPlay = true
                     vol = volumeForSoundIdLocked(sampleId)
                 }

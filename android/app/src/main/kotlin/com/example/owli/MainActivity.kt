@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OwliSoundManager.preload(this)
         captureProcessText(intent, notifyFlutter = false)
     }
 

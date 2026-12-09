@@ -178,6 +178,7 @@ class StudyBubbleService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         owliMascotBitmap = loadOwliMascotBitmap()
+        OwliSoundManager.preload(this)
         activeInstance = this
         isRunning = true
     }
