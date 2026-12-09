@@ -856,8 +856,10 @@ class _AccountScreenState extends State<AccountScreen> {
             CosmicEntrance(
               index: 4,
               child: _SoundEffectsToggleCard(
+                onOpenSettings: () =>
+                    unawaited(showSoundHapticsSettingsSheet(context)),
                 onToggle: (bool enabled) async {
-                  await OwliSoundService.instance.setEnabled(enabled);
+                  await OwliSoundService.instance.setMasterEnabled(enabled);
                   if (enabled) {
                     unawaited(OwliSoundService.instance.playHoot());
                   }
@@ -1021,20 +1023,27 @@ class _AppInfoCard extends StatelessWidget {
 }
 
 class _SoundEffectsToggleCard extends StatelessWidget {
-  const _SoundEffectsToggleCard({required this.onToggle});
+  const _SoundEffectsToggleCard({
+    required this.onOpenSettings,
+    required this.onToggle,
+  });
 
+  final VoidCallback onOpenSettings;
   final Future<void> Function(bool enabled) onToggle;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: OwliSoundService.instance.enabled,
-      builder: (BuildContext context, bool isEnabled, Widget? child) {
+    final OwliSoundService service = OwliSoundService.instance;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (BuildContext context, Widget? child) {
+        final bool isEnabled = service.masterEnabled;
         return CosmicCard(
+          key: const ValueKey('account_sound_haptics_card'),
           showBackPlate: false,
           borderRadius: 24,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          onTap: () => unawaited(onToggle(!isEnabled)),
+          onTap: onOpenSettings,
           child: Row(
             children: <Widget>[
               Container(
@@ -1057,22 +1066,28 @@ class _SoundEffectsToggleCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text('Sound Effects', style: AppTypography.cardTitle()),
+                    Text('Sound & Haptics', style: AppTypography.cardTitle()),
                     const SizedBox(height: 2),
                     Text(
-                      'Soft chimes & haptics (auto-mutes on silent)',
+                      service.summaryLabel,
+                      key: const ValueKey('account_sound_haptics_summary'),
                       style: AppTypography.caption(),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               Switch.adaptive(
                 key: const ValueKey('account_sound_effects_switch'),
                 value: isEnabled,
                 activeThumbColor: AppColors.cosmicViolet,
                 activeTrackColor: AppColors.softLavender,
                 onChanged: (bool next) => unawaited(onToggle(next)),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.mutedPlum,
+                size: 22,
               ),
             ],
           ),

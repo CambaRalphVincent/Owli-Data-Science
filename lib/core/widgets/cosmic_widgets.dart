@@ -7,3 +7,4 @@ export 'cosmic_snackbar.dart';
 export 'cosmic_splash_overlay.dart';
 export 'floating_tag_pill.dart';
 export 'owli_mascot_badge.dart';
+export 'sound_haptics_settings_sheet.dart';

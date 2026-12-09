@@ -343,6 +343,29 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "preview" -> {
+                        val sound = call.argument<String>("sound")
+                        if (!sound.isNullOrBlank()) {
+                            OwliSoundManager.playPreview(this@MainActivity, sound)
+                        }
+                        result.success(true)
+                    }
+                    "getSettings" -> {
+                        result.success(OwliSoundManager.getSettings(this@MainActivity))
+                    }
+                    "updateSettings" -> {
+                        OwliSoundManager.updateSettings(
+                            context = this@MainActivity,
+                            masterEnabled = call.argument<Boolean>("masterEnabled"),
+                            hapticsEnabled = call.argument<Boolean>("hapticsEnabled"),
+                            volume = call.argument<Number>("volume")?.toFloat(),
+                            cardFlip = call.argument<Boolean>("cardFlip"),
+                            mastery = call.argument<Boolean>("mastery"),
+                            pomodoro = call.argument<Boolean>("pomodoro"),
+                            mascot = call.argument<Boolean>("mascot"),
+                        )
+                        result.success(true)
+                    }
                     "setEnabled" -> {
                         val enabled = call.argument<Boolean>("enabled") ?: true
                         OwliSoundManager.setEnabled(this@MainActivity, enabled)
