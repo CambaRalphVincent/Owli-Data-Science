@@ -38,7 +38,7 @@ void main() {
   });
 
   group('OwliSoundService', () {
-    test('dispatches expected native play calls for all 5 Cosmic cues', () async {
+    test('dispatches expected native play calls for all 6 Cosmic cues', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
@@ -49,11 +49,12 @@ void main() {
       await service.playDeckComplete();
       await service.playPomodoroDone();
       await service.playPop();
+      await service.playHoot();
 
-      expect(recordedCalls.length, 5);
+      expect(recordedCalls.length, 6);
       expect(
         recordedCalls.map((MethodCall c) => c.method).toList(),
-        <String>['play', 'play', 'play', 'play', 'play'],
+        <String>['play', 'play', 'play', 'play', 'play', 'play'],
       );
       expect(
         recordedCalls
@@ -65,6 +66,7 @@ void main() {
           'deckComplete',
           'pomodoroDone',
           'pop',
+          'hoot',
         ],
       );
     });
@@ -92,6 +94,7 @@ void main() {
       await service.playDeckComplete();
       await service.playPomodoroDone();
       await service.playPop();
+      await service.playHoot();
 
       expect(recordedCalls, isEmpty);
 
@@ -103,7 +106,7 @@ void main() {
       // Re-enabling restores native play calls.
       recordedCalls.clear();
       await service.setEnabled(true);
-      await service.playPop();
+      await service.playHoot();
 
       expect(recordedCalls.map((MethodCall c) => c.method).toList(), <String>[
         'setEnabled',
@@ -111,12 +114,12 @@ void main() {
       ]);
       expect(
         (recordedCalls.last.arguments as Map<Object?, Object?>)['sound'],
-        'pop',
+        'hoot',
       );
     });
 
     testWidgets(
-      'AccountScreen Sound Effects toggle updates preference and plays preview pop when turned on',
+      'AccountScreen Sound Effects toggle updates preference and plays preview hoot when turned on',
       variant: TargetPlatformVariant.only(TargetPlatform.android),
       (WidgetTester tester) async {
         await tester.binding.setSurfaceSize(const Size(430, 960));
@@ -141,7 +144,7 @@ void main() {
         );
         expect(switchFinder, findsOneWidget);
 
-        // Turn OFF: sends setEnabled(false) and does NOT play preview pop.
+        // Turn OFF: sends setEnabled(false) and does NOT play preview hoot.
         await tester.ensureVisible(switchFinder);
         await tester.tap(switchFinder);
         await tester.pumpAndSettle();
@@ -157,7 +160,7 @@ void main() {
 
         recordedCalls.clear();
 
-        // Turn ON: sends setEnabled(true) and plays preview pop.
+        // Turn ON: sends setEnabled(true) and plays preview hoot.
         await tester.tap(switchFinder);
         await tester.pumpAndSettle();
 
@@ -168,7 +171,7 @@ void main() {
         ]);
         expect(
           (recordedCalls.last.arguments as Map<Object?, Object?>)['sound'],
-          'pop',
+          'hoot',
         );
       },
     );

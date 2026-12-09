@@ -9,7 +9,7 @@ import android.os.SystemClock
 /**
  * Lightweight native Android sound effects engine backed by [SoundPool].
  *
- * Preloads Owli's 5 subtle Cosmic WAV clips once on first use and respects:
+ * Preloads Owli's 6 subtle Cosmic WAV clips once on first use and respects:
  * 1. The persisted user toggle in `owli_study_bubble_prefs` (`sound_effects_enabled`).
  * 2. The system ringer mode ([AudioManager.RINGER_MODE_NORMAL] only; automatically
  *    silent on vibrate or mute).
@@ -23,15 +23,16 @@ object OwliSoundManager {
     const val SOUND_DECK_COMPLETE = "deckComplete"
     const val SOUND_POMODORO_DONE = "pomodoroDone"
     const val SOUND_POP = "pop"
+    const val SOUND_HOOT = "hoot"
 
     private const val MAX_STREAMS = 4
     private const val POMODORO_DEBOUNCE_MS = 1200L
 
     private val lock = Any()
     private var soundPool: SoundPool? = null
-    private val keyToSoundId = HashMap<String, Int>(5)
-    private val loadedSoundIds = HashSet<Int>(5)
-    private val pendingPlaySoundIds = HashSet<Int>(5)
+    private val keyToSoundId = HashMap<String, Int>(6)
+    private val loadedSoundIds = HashSet<Int>(6)
+    private val pendingPlaySoundIds = HashSet<Int>(6)
     private var lastPomodoroDoneElapsedMs: Long = 0L
 
     fun isEnabled(context: Context): Boolean {
@@ -95,6 +96,7 @@ object OwliSoundManager {
             SOUND_DECK_COMPLETE -> 0.75f
             SOUND_POMODORO_DONE -> 0.80f
             SOUND_POP -> 0.65f
+            SOUND_HOOT -> 0.72f
             else -> null
         }
     }
@@ -147,6 +149,7 @@ object OwliSoundManager {
         keyToSoundId[SOUND_DECK_COMPLETE] = pool.load(appContext, R.raw.sfx_deck_complete, 1)
         keyToSoundId[SOUND_POMODORO_DONE] = pool.load(appContext, R.raw.sfx_pomodoro_done, 1)
         keyToSoundId[SOUND_POP] = pool.load(appContext, R.raw.sfx_bubble_pop, 1)
+        keyToSoundId[SOUND_HOOT] = pool.load(appContext, R.raw.sfx_owl_hoot, 1)
 
         soundPool = pool
         return pool

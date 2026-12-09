@@ -859,7 +859,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 onToggle: (bool enabled) async {
                   await OwliSoundService.instance.setEnabled(enabled);
                   if (enabled) {
-                    unawaited(OwliSoundService.instance.playPop());
+                    unawaited(OwliSoundService.instance.playHoot());
                   }
                 },
               ),

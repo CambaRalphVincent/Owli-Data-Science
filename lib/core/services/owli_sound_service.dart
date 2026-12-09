@@ -22,6 +22,7 @@ class OwliSoundService {
   static const String soundDeckComplete = 'deckComplete';
   static const String soundPomodoroDone = 'pomodoroDone';
   static const String soundPop = 'pop';
+  static const String soundHoot = 'hoot';
 
   static final OwliSoundService instance = OwliSoundService._();
 
@@ -133,6 +134,12 @@ class OwliSoundService {
   /// Soft warm bubble pop + selection click haptic for capture & nudges.
   Future<void> playPop() => _play(
     soundPop,
+    haptic: HapticFeedback.selectionClick,
+  );
+
+  /// Warm two-note Owli hoot + selection click haptic for mascot interactions.
+  Future<void> playHoot() => _play(
+    soundHoot,
     haptic: HapticFeedback.selectionClick,
   );
 
