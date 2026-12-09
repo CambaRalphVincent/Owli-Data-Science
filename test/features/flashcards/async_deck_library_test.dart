@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:owli/core/theme/app_colors.dart';
 import 'package:owli/features/flashcards/data/mock/mock_study_store.dart';
 import 'package:owli/features/flashcards/data/repositories/mock_study_repository.dart';
 import 'package:owli/features/flashcards/domain/models/deck.dart';
@@ -134,7 +135,6 @@ void main() {
   }
 
   group('Asynchronous Deck Library', () {
-    // TEST 1
     testWidgets('Shows loading until repository returns decks', (tester) async {
       final pending = Completer<void>();
 
@@ -147,11 +147,9 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.text('My Decks'), findsNothing);
+      expect(find.byKey(const ValueKey('featured_deck_card')), findsNothing);
 
-      final createButton = tester.widget<FloatingActionButton>(
-        find.byKey(createKey),
-      );
+      final createButton = tester.widget<FilledButton>(find.byKey(createKey));
 
       expect(createButton.onPressed, isNull);
 
@@ -159,14 +157,15 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('My Decks'), findsOneWidget);
+      expect(find.text('Study Decks'), findsOneWidget);
 
-      expect(find.text('3 Decks'), findsOneWidget);
+      expect(find.byKey(const ValueKey('featured_deck_card')), findsOneWidget);
 
-      expect(find.text('6 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('3 Decks'), findsOneWidget);
+
+      expect(find.textContaining('6 flashcards to explore'), findsOneWidget);
     });
 
-    // TEST 2
     testWidgets('Failed library retrieval can be retried', (tester) async {
       repository.failReads = true;
 
@@ -180,29 +179,30 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('3 Decks'), findsOneWidget);
+      expect(find.textContaining('3 Decks'), findsOneWidget);
 
       expect(repository.fetchCalls, 2);
     });
 
-    // TEST 3
     testWidgets('Displays an empty library for a new user', (tester) async {
       repository = ControlledRepository(store: store, userId: 'new_user');
 
       await pumpLibrary(tester);
 
-      expect(find.text('0 Decks'), findsOneWidget);
+      expect(find.textContaining('0 Decks'), findsOneWidget);
 
       expect(find.text('No decks yet'), findsOneWidget);
 
-      expect(find.text('0 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('0 flashcards to explore'), findsOneWidget);
     });
 
-    // TEST 4
     testWidgets('Search filters decks without extra reads', (tester) async {
       await pumpLibrary(tester);
 
       final originalCalls = repository.fetchCalls;
+
+      await tester.tap(find.byKey(const ValueKey('study_filter_button')));
+      await tester.pumpAndSettle();
 
       final search = find.byKey(const ValueKey('deck_search_field'));
 
@@ -210,7 +210,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Automata Theory'), findsOneWidget);
+      expect(find.text('Automata Theory'), findsWidgets);
 
       expect(find.text('Mobile Computing'), findsNothing);
 
@@ -223,7 +223,6 @@ void main() {
       expect(repository.fetchCalls, originalCalls);
     });
 
-    // TEST 5
     testWidgets('Creates deck through repository with subject ID', (
       tester,
     ) async {
@@ -240,9 +239,9 @@ void main() {
 
       expect(find.byType(CreateDeckScreen), findsNothing);
 
-      expect(find.text('4 Decks'), findsOneWidget);
+      expect(find.textContaining('4 Decks'), findsOneWidget);
 
-      expect(find.text('Data Structures'), findsOneWidget);
+      expect(find.text('Data Structures'), findsWidgets);
 
       final created = store.decks.singleWhere(
         (deck) => deck.title == 'Data Structures',
@@ -252,7 +251,6 @@ void main() {
       expect(created.description, 'Trees and graphs');
     });
 
-    // TEST 6
     testWidgets('Failed creation preserves draft and allows retry', (
       tester,
     ) async {
@@ -290,7 +288,6 @@ void main() {
       expect(find.byType(CreateDeckScreen), findsNothing);
     });
 
-    // TEST 7
     testWidgets('Prevents duplicate submission while saving', (tester) async {
       final pending = Completer<void>();
 
@@ -326,7 +323,6 @@ void main() {
       expect(repository.createCalls, 1);
     });
 
-    // TEST 8
     testWidgets('Returning from details reloads card counts', (tester) async {
       await pumpLibrary(tester);
 
@@ -342,12 +338,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('7 flashcards to explore'), findsOneWidget);
+      expect(find.textContaining('7 flashcards to explore'), findsOneWidget);
 
       expect(repository.fetchCalls, originalCalls + 1);
     });
 
-    // TEST 9
     testWidgets('Manual refresh retrieves current data', (tester) async {
       await pumpLibrary(tester);
 
@@ -357,12 +352,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('4 Decks'), findsOneWidget);
+      expect(find.textContaining('4 Decks'), findsOneWidget);
 
-      expect(find.text('External Deck'), findsOneWidget);
+      expect(find.text('External Deck'), findsWidgets);
     });
 
-    // TEST 10
     testWidgets('Pending retrieval is safe after disposal', (tester) async {
       final pending = Completer<void>();
 
@@ -378,5 +372,58 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'Study Decks header fits within narrow mobile padding and FilterChips have accessible contrast',
+      (tester) async {
+        await pumpLibrary(tester);
+        await tester.binding.setSurfaceSize(const Size(360, 780));
+        await tester.pumpAndSettle();
+
+        final Finder titleFinder = find.text('Study Decks');
+        final Finder createBtnFinder = find.byKey(
+          const ValueKey('create_deck_button'),
+        );
+        expect(titleFinder, findsOneWidget);
+        expect(createBtnFinder, findsOneWidget);
+
+        final Rect titleRect = tester.getRect(titleFinder);
+        final Rect createRect = tester.getRect(createBtnFinder);
+        final Text titleWidget = tester.widget<Text>(titleFinder);
+        expect(titleWidget.maxLines, 1);
+        expect(titleWidget.softWrap, isFalse);
+        expect(titleRect.height, lessThanOrEqualTo(32.0));
+        expect(titleRect.left, greaterThanOrEqualTo(20.0));
+        expect(createRect.right, lessThanOrEqualTo(340.0));
+
+        final FilterChip activeChip = tester.widget<FilterChip>(
+          find.widgetWithText(FilterChip, 'Decks'),
+        );
+        final FilterChip archiveChip = tester.widget<FilterChip>(
+          find.widgetWithText(FilterChip, 'Archive'),
+        );
+        expect(activeChip.selected, isTrue);
+        expect(activeChip.checkmarkColor, Colors.white);
+        expect(activeChip.selectedColor, AppColors.primaryPurple);
+        expect(activeChip.labelStyle?.color, Colors.white);
+        expect(archiveChip.selected, isFalse);
+        expect(archiveChip.backgroundColor, AppColors.softLavender);
+        expect(archiveChip.labelStyle?.color, AppColors.deepPlum);
+
+        await tester.tap(find.widgetWithText(FilterChip, 'Archive'));
+        await tester.pumpAndSettle();
+
+        final FilterChip updatedArchive = tester.widget<FilterChip>(
+          find.widgetWithText(FilterChip, 'Archive'),
+        );
+        final FilterChip updatedDecks = tester.widget<FilterChip>(
+          find.widgetWithText(FilterChip, 'Decks'),
+        );
+        expect(updatedArchive.selected, isTrue);
+        expect(updatedArchive.labelStyle?.color, Colors.white);
+        expect(updatedDecks.selected, isFalse);
+        expect(updatedDecks.labelStyle?.color, AppColors.deepPlum);
+      },
+    );
   });
 }

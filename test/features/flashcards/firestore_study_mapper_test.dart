@@ -38,7 +38,6 @@ void main() {
   };
 
   group('Deck Mapping', () {
-    // TEST 1
     test('Maps a valid Firestore deck', () {
       final deck = FirestoreStudyMapper.deckFromMap(
         id: 'deck_001',
@@ -55,7 +54,6 @@ void main() {
       expect(deck.createdAt.isUtc, isTrue);
     });
 
-    // TEST 2
     test('Handles missing optional deck fields', () {
       final data = deckData()
         ..remove('subjectId')
@@ -67,7 +65,6 @@ void main() {
       expect(deck.description, isEmpty);
     });
 
-    // TEST 3
     test('Rejects invalid required deck fields', () {
       for (final field in ['ownerId', 'title']) {
         for (final invalid in [null, 123, '', '   ']) {
@@ -87,7 +84,6 @@ void main() {
       );
     });
 
-    // TEST 4
     test('Rejects malformed optional deck fields', () {
       for (final field in ['description', 'subjectId']) {
         final data = deckData();
@@ -100,7 +96,6 @@ void main() {
       }
     });
 
-    // TEST 5
     test('Rejects invalid or unresolved timestamps', () {
       for (final field in ['createdAt', 'updatedAt']) {
         for (final invalid in [null, '2026-11-24', 123]) {
@@ -125,7 +120,33 @@ void main() {
       }
     });
 
-    // TEST 6
+    test('Maps and validates the deck deletion state', () {
+      final data = deckData()
+        ..['deleting'] = true;
+
+      final deck = FirestoreStudyMapper.deckFromMap(
+        id: 'deck_001',
+        data: data,
+      );
+
+      expect(deck.isDeleting, isTrue);
+
+      expect(
+        FirestoreStudyMapper.deckToMap(deck)['deleting'],
+        isTrue,
+      );
+
+      data['deleting'] = 'invalid';
+
+      expect(
+        () => FirestoreStudyMapper.deckFromMap(
+          id: 'deck_001',
+          data: data,
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('Deck round-trip preserves document fields', () {
       final original = deckData();
 
@@ -143,7 +164,6 @@ void main() {
   });
 
   group('Flashcard Mapping', () {
-    // TEST 7
     test('Maps a valid Firestore flashcard', () {
       final card = FirestoreStudyMapper.flashcardFromMap(
         id: 'card_001',
@@ -162,7 +182,6 @@ void main() {
       expect(card.updatedAt, updatedAt);
     });
 
-    // TEST 8
     test('Handles a missing or null source note', () {
       final missing = cardData()..remove('sourceNoteId');
 
@@ -179,7 +198,6 @@ void main() {
       }
     });
 
-    // TEST 9
     test('Rejects mismatched parent deck ID', () {
       expect(
         () => FirestoreStudyMapper.flashcardFromMap(
@@ -191,7 +209,6 @@ void main() {
       );
     });
 
-    // TEST 10
     test('Rejects malformed flashcard fields', () {
       for (final field in [
         'deckId',
@@ -224,7 +241,6 @@ void main() {
       );
     });
 
-    // TEST 11
     test('Flashcard round-trip preserves fields', () {
       final original = cardData();
 
@@ -242,7 +258,6 @@ void main() {
   });
 
   group('Study Progress Mapping', () {
-    // TEST 12
     test('Maps a valid progress record', () {
       final progress = FirestoreStudyMapper.progressFromMap(
         expectedUserId: 'user_001',
@@ -258,7 +273,6 @@ void main() {
       expect(progress.nextReviewAt, nextReviewAt);
     });
 
-    // TEST 13
     test('Handles optional next review timestamp', () {
       final missing = progressData()..remove('nextReviewAt');
 
@@ -280,7 +294,6 @@ void main() {
       }
     });
 
-    // TEST 14
     test('Rejects mismatched progress user or deck', () {
       expect(
         () => FirestoreStudyMapper.progressFromMap(
@@ -301,7 +314,6 @@ void main() {
       );
     });
 
-    // TEST 15
     test('Rejects malformed progress fields', () {
       for (final field in [
         'userId',
@@ -334,10 +346,13 @@ void main() {
       );
     });
 
-    // TEST 16
     test('Progress round-trip preserves both outcomes', () {
       for (final result in ['gotIt', 'stillLearning']) {
-        final original = progressData()..['lastResult'] = result;
+        final original = progressData()
+          ..['lastResult'] = result
+          ..['repetitionCount'] = result == 'gotIt' ? 1 : 0
+          ..['easeFactor'] = 2.5
+          ..['intervalDays'] = 0;
 
         final progress = FirestoreStudyMapper.progressFromMap(
           expectedUserId: 'user_001',
@@ -353,7 +368,6 @@ void main() {
   });
 
   group('Study Result Serialization', () {
-    // TEST 17
     test('Converts both study outcomes correctly', () {
       expect(
         FirestoreStudyMapper.encodeStudyResult(StudyResult.gotIt),
@@ -376,7 +390,6 @@ void main() {
       );
     });
 
-    // TEST 18
     test('Rejects unknown study result values', () {
       for (final invalid in [null, 0, 1, true, '', 'Got It', 'unknown']) {
         expect(
@@ -385,5 +398,32 @@ void main() {
         );
       }
     });
+    
+    test('Maps and validates the deck deletion state', () {
+      final data = deckData()
+        ..['deleting'] = true;
+
+      final deck = FirestoreStudyMapper.deckFromMap(
+        id: 'deck_001',
+        data: data,
+      );
+
+      expect(deck.isDeleting, isTrue);
+
+      expect(
+        FirestoreStudyMapper.deckToMap(deck)['deleting'],
+        isTrue,
+      );
+
+      data['deleting'] = 'invalid';
+
+      expect(
+        () => FirestoreStudyMapper.deckFromMap(
+          id: 'deck_001',
+          data: data,
+        ),
+        throwsFormatException,
+      );
+    });    
   });
 }

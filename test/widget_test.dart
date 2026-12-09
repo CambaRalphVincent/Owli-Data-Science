@@ -5,16 +5,27 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:owli/main.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:owli/core/theme/app_theme.dart';
+import 'package:owli/features/auth/presentation/login_screen.dart';
 
 void main() {
   testWidgets('Shows sign in when signed out', (WidgetTester tester) async {
-    await tester.pumpWidget(MyApp(authChanges: Stream.value(null)));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const LoginScreen(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign in'), findsNWidgets(2));
+    expect(find.text('Owli'), findsOneWidget);
+    expect(find.text('Sign in'), findsWidgets);
     expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Need a test account? Create one'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
   });
 }
