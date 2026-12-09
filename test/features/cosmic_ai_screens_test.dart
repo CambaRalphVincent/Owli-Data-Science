@@ -97,14 +97,31 @@ void main() {
 
       expect(find.byType(CosmicBackground), findsOneWidget);
       expect(find.byType(OwliMascotBadge), findsOneWidget);
-      expect(find.byType(CosmicCard), findsWidgets);
       expect(find.text('Study tools'), findsOneWidget);
+
+      final Finder galaxyCard = find.byKey(
+        const ValueKey('study_tools_galaxy_pomodoro_card'),
+      );
+      expect(galaxyCard, findsOneWidget);
+      final Text titleText = tester.widget<Text>(find.text('Pomodoro focus'));
+      expect(titleText.style?.color, Colors.white);
+
       await tester.scrollUntilVisible(
         find.text('25:00'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('25:00'), findsOneWidget);
+      final Text timerDigits = tester.widget<Text>(find.text('25:00'));
+      expect(timerDigits.style?.color, Colors.white);
+      expect(find.text('Focus 25 min'), findsOneWidget);
+      expect(find.text('Break 5 min'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Study streak'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byType(CosmicCard), findsWidgets);
     });
 
     testWidgets('StudyCalendarScreen renders Cosmic Purple calendar and schedule CTA', (

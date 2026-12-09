@@ -3,6 +3,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:owli/core/theme/app_colors.dart';
 import 'package:owli/core/theme/app_theme.dart';
 import 'package:owli/features/flashcards/data/repositories/mock_study_repository.dart';
 import 'package:owli/features/flashcards/data/services/study_bubble_service.dart';
@@ -12,6 +13,7 @@ import 'package:owli/features/flashcards/domain/models/study_progress.dart';
 import 'package:owli/features/flashcards/domain/services/pomodoro_timer_controller.dart';
 import 'package:owli/features/flashcards/presentation/screens/study_bubble_screen.dart';
 import 'package:owli/features/flashcards/presentation/screens/study_tools_screen.dart';
+import 'package:owli/features/flashcards/presentation/widgets/watched_app_brand_icon.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -90,7 +92,41 @@ void main() {
         expect(find.text('TikTok'), findsOneWidget);
         expect(find.text('Instagram'), findsOneWidget);
         expect(find.text('YouTube'), findsOneWidget);
+        expect(find.text('Facebook'), findsOneWidget);
+        expect(find.text('X'), findsOneWidget);
         expect(find.text('Reddit'), findsOneWidget);
+
+        // Verify all 6 Watched apps use crisp vector WatchedAppBrandIcon
+        // badges with selection-adaptive colors (white selected, deepPlum unselected).
+        expect(
+          find.byType(WatchedAppBrandIcon),
+          findsNWidgets(DoomscrollShieldConfig.defaultApps.length),
+        );
+        final WatchedAppBrandIcon tiktokIcon = tester
+            .widget<WatchedAppBrandIcon>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey('shield_app_com.zhiliaoapp.musically'),
+                ),
+                matching: find.byType(WatchedAppBrandIcon),
+              ),
+            );
+        expect(tiktokIcon.brand, WatchedAppBrand.tiktok);
+        expect(tiktokIcon.selected, isTrue);
+        expect(tiktokIcon.color, Colors.white);
+
+        final WatchedAppBrandIcon redditIcon = tester
+            .widget<WatchedAppBrandIcon>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey('shield_app_com.reddit.frontpage'),
+                ),
+                matching: find.byType(WatchedAppBrandIcon),
+              ),
+            );
+        expect(redditIcon.brand, WatchedAppBrand.reddit);
+        expect(redditIcon.selected, isFalse);
+        expect(redditIcon.color, AppColors.deepPlum);
 
         final Finder previewButton = find.byKey(
           const ValueKey('shield_preview_nudge_button'),

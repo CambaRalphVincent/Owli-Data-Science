@@ -6,6 +6,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../data/services/study_bubble_service.dart';
 import '../../domain/repositories/study_repository.dart';
+import '../widgets/watched_app_brand_icon.dart';
 
 /// Cosmic Purple control center for Android's Floating Owli Study Bubble and
 /// Doomscroll Shield.
@@ -536,12 +537,15 @@ class _StudyBubbleScreenState extends State<StudyBubbleScreen>
                                             key: ValueKey(
                                               'shield_app_${app.packageName}',
                                             ),
-                                            avatar: Icon(
-                                              app.icon,
-                                              size: 16,
+                                            showCheckmark: false,
+                                            avatar: WatchedAppBrandIcon(
+                                              packageName: app.packageName,
+                                              selected: selected,
+                                              size: 18,
                                               color: selected
                                                   ? Colors.white
-                                                  : AppColors.cosmicViolet,
+                                                  : AppColors.deepPlum,
+                                              fallbackIcon: app.icon,
                                             ),
                                             label: Text(app.label),
                                             selected: selected,
