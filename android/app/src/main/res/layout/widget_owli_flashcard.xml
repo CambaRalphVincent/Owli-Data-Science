@@ -46,7 +46,7 @@
             android:paddingTop="3dp"
             android:paddingEnd="9dp"
             android:paddingBottom="3dp"
-            android:text="🔥 0d"
+            android:text="🔥 Start streak"
             android:textColor="#6E4508"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -63,16 +63,21 @@
         android:paddingStart="13dp"
         android:paddingTop="10dp"
         android:paddingEnd="13dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="15dp">
 
         <TextView
             android:id="@+id/widget_card_side"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/widget_side_front_pill_bg"
             android:letterSpacing="0.06"
+            android:paddingStart="9dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="3dp"
             android:text="FRONT · QUESTION"
-            android:textColor="#6D28D9"
+            android:textColor="#7C2AE8"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -83,24 +88,38 @@
             android:ellipsize="end"
             android:gravity="center_vertical"
             android:maxLines="4"
-            android:text="Tap to open Owli and review flashcards."
+            android:text="Tap to flip or open Owli to sync flashcards."
             android:textColor="#1E1038"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- Front controls: [ ‹ Prev ] [ Flip ] [ Next › ] -->
     <LinearLayout
-        android:id="@+id/widget_actions_row"
+        android:id="@+id/widget_front_actions_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/widget_btn_prev"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_secondary_bg"
+            android:gravity="center"
+            android:text="‹ Prev"
+            android:textColor="#E6DCFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/widget_btn_flip"
             android:layout_width="0dp"
             android:layout_height="34dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.15"
             android:background="@drawable/widget_btn_primary_bg"
             android:gravity="center"
             android:text="Flip"
@@ -115,9 +134,63 @@
             android:layout_weight="1"
             android:background="@drawable/widget_btn_secondary_bg"
             android:gravity="center"
-            android:text="Next"
+            android:text="Next ›"
             android:textColor="#E6DCFF"
             android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Back controls: [ Still Learning ] [ Got It ✓ ] -->
+    <LinearLayout
+        android:id="@+id/widget_back_actions_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_btn_still_learning"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_still_learning_bg"
+            android:gravity="center"
+            android:text="Still Learning"
+            android:textColor="#6E4508"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_got_it"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_got_it_bg"
+            android:gravity="center"
+            android:text="Got It ✓"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Empty-state action: [ Open Owli ] -->
+    <LinearLayout
+        android:id="@+id/widget_empty_actions_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_btn_open_owli"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:background="@drawable/widget_btn_primary_bg"
+            android:gravity="center"
+            android:text="Open Owli"
+            android:textColor="#FFFFFF"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 

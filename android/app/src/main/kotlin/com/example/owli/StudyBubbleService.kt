@@ -2966,6 +2966,18 @@ class StudyBubbleService : Service() {
             }
         }
 
+        fun refreshCardsFromExternalAction() {
+            val instance = activeInstance ?: return
+            instance.mainHandler.post {
+                instance.reloadStateFromPrefs()
+                instance.updateDueCountBadge()
+                if (instance.quizOverlayView != null && !instance.isAnimatingOverlay) {
+                    instance.isCardFlipped = false
+                    instance.renderQuizOverlay()
+                }
+            }
+        }
+
         fun saveShieldConfig(
             context: Context,
             enabled: Boolean,

@@ -19,7 +19,8 @@ import android.os.Build
  * a Pomodoro session is active — even when the Floating Study Bubble is off.
  */
 object PomodoroNotificationManager {
-    const val CHANNEL_ID = "owli_pomodoro_live"
+    private const val LEGACY_CHANNEL_ID = "owli_pomodoro_live"
+    const val CHANNEL_ID = "owli_pomodoro_live_v2"
     private const val CHANNEL_NAME = "Live Pomodoro Timer"
     private const val CHANNEL_DESCRIPTION =
         "Live countdown timer and quick controls for active Owli Pomodoro sessions."
@@ -173,12 +174,15 @@ object PomodoroNotificationManager {
 
     private fun ensureChannel(manager: NotificationManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (manager.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+            manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        }
         val existing = manager.getNotificationChannel(CHANNEL_ID)
         if (existing != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = CHANNEL_DESCRIPTION
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC

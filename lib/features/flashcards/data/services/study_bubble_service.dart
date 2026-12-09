@@ -19,10 +19,12 @@ class StudyBubblePermissions {
   const StudyBubblePermissions({
     required this.overlayGranted,
     required this.usageAccessGranted,
+    this.notificationsGranted = false,
   });
 
   final bool overlayGranted;
   final bool usageAccessGranted;
+  final bool notificationsGranted;
 }
 
 /// A selectable distracting app option monitored by the Doomscroll Shield.
@@ -186,12 +188,14 @@ class StudyBubbleService {
     }
   }
 
-  /// Checks whether Android overlay and Usage Access permissions are granted.
+  /// Checks whether Android overlay, Usage Access, and notification
+  /// permissions are granted.
   Future<StudyBubblePermissions> checkPermissions() async {
     if (!isAndroidSupported) {
       return const StudyBubblePermissions(
         overlayGranted: false,
         usageAccessGranted: false,
+        notificationsGranted: false,
       );
     }
     try {
@@ -200,17 +204,36 @@ class StudyBubbleService {
       return StudyBubblePermissions(
         overlayGranted: raw?['overlayGranted'] == true,
         usageAccessGranted: raw?['usageAccessGranted'] == true,
+        notificationsGranted: raw?['notificationsGranted'] == true,
       );
     } on MissingPluginException {
       return const StudyBubblePermissions(
         overlayGranted: false,
         usageAccessGranted: false,
+        notificationsGranted: false,
       );
     } on PlatformException {
       return const StudyBubblePermissions(
         overlayGranted: false,
         usageAccessGranted: false,
+        notificationsGranted: false,
       );
+    }
+  }
+
+  /// Requests Android 13+ runtime notification permission for live Pomodoro
+  /// lock-screen countdown notifications.
+  Future<bool> requestNotificationPermission() async {
+    if (!isAndroidSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'requestNotificationPermission',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 

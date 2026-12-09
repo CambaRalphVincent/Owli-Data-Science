@@ -1,6 +1,8 @@
 package com.example.owli
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,6 +12,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,6 +28,8 @@ class MainActivity : FlutterActivity() {
     private var processTextChannel: MethodChannel? = null
     private var studyBubbleChannel: MethodChannel? = null
     private var pendingProcessText: String? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var pendingPostPomodoroAfterPermission: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,9 +57,43 @@ class MainActivity : FlutterActivity() {
         processTextChannel = null
         StudyBubbleService.ratingListener = null
         StudyBubbleService.pomodoroActionListener = null
+        pendingNotificationPermissionResult = null
+        pendingPostPomodoroAfterPermission = false
         studyBubbleChannel?.setMethodCallHandler(null)
         studyBubbleChannel = null
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_POST_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val pendingResult = pendingNotificationPermissionResult
+            pendingNotificationPermissionResult = null
+            pendingResult?.success(granted)
+
+            val shouldPostPomodoro = pendingPostPomodoroAfterPermission
+            pendingPostPomodoroAfterPermission = false
+            if (granted) {
+                val snapshot = StudyBubbleService.readPomodoroSnapshot(this)
+                if (snapshot.isActive && (shouldPostPomodoro || snapshot.isRunning)) {
+                    PomodoroNotificationManager.updateFromState(
+                        context = this,
+                        isActive = snapshot.isActive,
+                        isRunning = snapshot.isRunning,
+                        isBreak = snapshot.isBreak,
+                        remainingSeconds = snapshot.remainingSeconds,
+                        totalSeconds = snapshot.totalSeconds,
+                        endTimeMs = snapshot.endTimeMs,
+                    )
+                }
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -117,7 +157,23 @@ class MainActivity : FlutterActivity() {
                                 "overlayGranted" to Settings.canDrawOverlays(this@MainActivity),
                                 "usageAccessGranted" to
                                     StudyBubbleService.hasUsageAccessPermission(this@MainActivity),
+                                "notificationsGranted" to isNotificationPermissionGranted(),
                             ),
+                        )
+                    }
+                    "requestNotificationPermission" -> {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            isNotificationPermissionGranted()
+                        ) {
+                            result.success(true)
+                            return@setMethodCallHandler
+                        }
+                        pendingNotificationPermissionResult?.success(false)
+                        pendingNotificationPermissionResult = result
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQUEST_CODE_POST_NOTIFICATIONS,
                         )
                     }
                     "requestOverlayPermission" -> {
@@ -221,15 +277,27 @@ class MainActivity : FlutterActivity() {
                             totalSeconds = totalSeconds,
                             endTimeMs = endTimeMs,
                         )
-                        PomodoroNotificationManager.updateFromState(
-                            this@MainActivity,
-                            isActive = isActive,
-                            isRunning = isRunning,
-                            isBreak = isBreak,
-                            remainingSeconds = remainingSeconds,
-                            totalSeconds = totalSeconds,
-                            endTimeMs = endTimeMs,
-                        )
+                        if (isActive &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !isNotificationPermissionGranted()
+                        ) {
+                            pendingPostPomodoroAfterPermission = true
+                            ActivityCompat.requestPermissions(
+                                this@MainActivity,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQUEST_CODE_POST_NOTIFICATIONS,
+                            )
+                        } else {
+                            PomodoroNotificationManager.updateFromState(
+                                this@MainActivity,
+                                isActive = isActive,
+                                isRunning = isRunning,
+                                isBreak = isBreak,
+                                remainingSeconds = remainingSeconds,
+                                totalSeconds = totalSeconds,
+                                endTimeMs = endTimeMs,
+                            )
+                        }
                         if (StudyBubbleService.isRunning) {
                             startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
                         }
@@ -268,6 +336,17 @@ class MainActivity : FlutterActivity() {
             runOnUiThread {
                 studyBubbleChannel?.invokeMethod("onPomodoroAction", null)
             }
+        }
+    }
+
+    private fun isNotificationPermissionGranted(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
@@ -379,5 +458,6 @@ class MainActivity : FlutterActivity() {
         private const val PROCESS_TEXT_CHANNEL = "com.example.owli/process_text"
         private const val STUDY_BUBBLE_CHANNEL = "com.example.owli/study_bubble"
         private const val MAX_PROCESS_TEXT_LENGTH = 8000
+        private const val REQUEST_CODE_POST_NOTIFICATIONS = 4215
     }
 }

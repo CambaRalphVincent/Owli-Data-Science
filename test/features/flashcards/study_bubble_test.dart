@@ -46,12 +46,17 @@ void main() {
         expect(find.text('Permissions checklist'), findsOneWidget);
         expect(find.text('Display over other apps'), findsOneWidget);
         expect(find.text('Usage access'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('bubble_grant_overlay_button')),
           findsOneWidget,
         );
         expect(
           find.byKey(const ValueKey('bubble_grant_usage_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('bubble_grant_notifications_button')),
           findsOneWidget,
         );
 
@@ -488,6 +493,54 @@ void main() {
         final int expectedStreak =
             (await repository.fetchStudyStreak()).currentDays;
         expect(payload['streakDays'], expectedStreak);
+      },
+    );
+
+    testWidgets(
+      'checkPermissions reads notificationsGranted and requestNotificationPermission invokes study_bubble channel',
+      (WidgetTester tester) async {
+        const MethodChannel channel = MethodChannel(
+          StudyBubbleService.channelName,
+        );
+        bool notificationsGranted = false;
+        int requestCalls = 0;
+
+        StudyBubbleService.instance.allowChannelInTests = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'checkPermissions') {
+                return <String, Object>{
+                  'overlayGranted': true,
+                  'usageAccessGranted': false,
+                  'notificationsGranted': notificationsGranted,
+                };
+              }
+              if (call.method == 'requestNotificationPermission') {
+                requestCalls++;
+                notificationsGranted = true;
+                return true;
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final StudyBubblePermissions before =
+            await StudyBubbleService.instance.checkPermissions();
+        expect(before.overlayGranted, isTrue);
+        expect(before.usageAccessGranted, isFalse);
+        expect(before.notificationsGranted, isFalse);
+
+        final bool granted =
+            await StudyBubbleService.instance.requestNotificationPermission();
+        expect(granted, isTrue);
+        expect(requestCalls, 1);
+
+        final StudyBubblePermissions after =
+            await StudyBubbleService.instance.checkPermissions();
+        expect(after.notificationsGranted, isTrue);
       },
     );
   });

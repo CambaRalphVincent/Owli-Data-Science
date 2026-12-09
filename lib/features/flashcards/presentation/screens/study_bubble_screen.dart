@@ -35,6 +35,7 @@ class _StudyBubbleScreenState extends State<StudyBubbleScreen>
   StudyBubblePermissions _permissions = const StudyBubblePermissions(
     overlayGranted: false,
     usageAccessGranted: false,
+    notificationsGranted: false,
   );
   DoomscrollShieldConfig _shieldConfig = DoomscrollShieldConfig.defaults;
 
@@ -110,6 +111,24 @@ class _StudyBubbleScreenState extends State<StudyBubbleScreen>
       showCosmicSnackBar(
         context,
         'Usage access settings are available on Android devices.',
+      );
+    }
+  }
+
+  Future<void> _grantNotificationPermission() async {
+    final bool granted = await _service.requestNotificationPermission();
+    if (!mounted) return;
+    await _refreshPermissionsAndStatus();
+    if (!mounted) return;
+    if (!_service.isAndroidSupported) {
+      showCosmicSnackBar(
+        context,
+        'Notification permissions are available on Android devices.',
+      );
+    } else if (granted) {
+      showCosmicSnackBar(
+        context,
+        'Live Pomodoro lock-screen notifications enabled!',
       );
     }
   }
@@ -338,6 +357,21 @@ class _StudyBubbleScreenState extends State<StudyBubbleScreen>
                                       'bubble_grant_usage_button',
                                     ),
                                     onGrant: _grantUsageAccessPermission,
+                                  ),
+                                  const Divider(
+                                    height: 22,
+                                    color: AppColors.lavenderBorder,
+                                  ),
+                                  _permissionRow(
+                                    title: 'Notifications',
+                                    subtitle:
+                                        'Shows live Pomodoro countdown & controls on lock screen',
+                                    granted: _permissions.notificationsGranted,
+                                    ungrantedLabel: 'For Timer',
+                                    buttonKey: const ValueKey(
+                                      'bubble_grant_notifications_button',
+                                    ),
+                                    onGrant: _grantNotificationPermission,
                                   ),
                                 ],
                               ),
