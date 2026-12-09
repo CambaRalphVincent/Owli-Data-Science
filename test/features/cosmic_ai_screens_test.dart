@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:owli/core/theme/app_colors.dart';
 import 'package:owli/core/theme/app_theme.dart';
 import 'package:owli/core/widgets/cosmic_widgets.dart';
 import 'package:owli/features/account/presentation/screens/account_screen.dart';
@@ -97,14 +98,15 @@ void main() {
 
       expect(find.byType(CosmicBackground), findsOneWidget);
       expect(find.byType(OwliMascotBadge), findsOneWidget);
+      expect(find.byType(CosmicCard), findsWidgets);
       expect(find.text('Study tools'), findsOneWidget);
 
-      final Finder galaxyCard = find.byKey(
-        const ValueKey('study_tools_galaxy_pomodoro_card'),
-      );
-      expect(galaxyCard, findsOneWidget);
       final Text titleText = tester.widget<Text>(find.text('Pomodoro focus'));
-      expect(titleText.style?.color, Colors.white);
+      expect(titleText.style?.color, AppColors.deepPlum);
+      expect(
+        find.byKey(const ValueKey('study_tools_galaxy_pomodoro_orb')),
+        findsOneWidget,
+      );
 
       await tester.scrollUntilVisible(
         find.text('25:00'),
@@ -114,14 +116,8 @@ void main() {
       final Text timerDigits = tester.widget<Text>(find.text('25:00'));
       expect(timerDigits.style?.color, Colors.white);
       expect(find.text('Focus 25 min'), findsOneWidget);
+      expect(find.text('Focus 50 min'), findsOneWidget);
       expect(find.text('Break 5 min'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Study streak'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.byType(CosmicCard), findsWidgets);
     });
 
     testWidgets('StudyCalendarScreen renders Cosmic Purple calendar and schedule CTA', (

@@ -437,10 +437,139 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
                   children: <Widget>[
                     CosmicEntrance(
                       index: 0,
-                      child: _buildGalaxyPomodoroCard(
-                        isBreak: isBreak,
-                        isRunning: isRunning,
-                        isPaused: isPaused,
+                      child: _sectionCard(
+                        title: isBreak ? 'Break timer' : 'Pomodoro focus',
+                        icon: isBreak
+                            ? Icons.coffee_rounded
+                            : Icons.timer_rounded,
+                        tone: isBreak
+                            ? CosmicBadgeTone.aqua
+                            : CosmicBadgeTone.violet,
+                        showBackPlate: true,
+                        child: Column(
+                          children: <Widget>[
+                            _buildGalaxyPomodoroOrb(isBreak: isBreak),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _focusPresets.map((int value) {
+                                final bool selected =
+                                    _timer.selectedFocusMinutes == value;
+                                return FilterChip(
+                                  label: Text('Focus $value min'),
+                                  selected: selected,
+                                  selectedColor: AppColors.cosmicViolet,
+                                  backgroundColor: AppColors.softLavender,
+                                  disabledColor: selected
+                                      ? AppColors.cosmicViolet
+                                      : AppColors.softLavender,
+                                  checkmarkColor: Colors.white,
+                                  side: BorderSide(
+                                    color: selected
+                                        ? AppColors.cosmicViolet
+                                        : AppColors.lavenderBorder,
+                                  ),
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: isRunning
+                                      ? null
+                                      : (_) => _setPresets(focus: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _breakPresets.map((int value) {
+                                final bool selected =
+                                    _timer.selectedBreakMinutes == value;
+                                return FilterChip(
+                                  label: Text('Break $value min'),
+                                  selected: selected,
+                                  selectedColor: const Color(0xFF0891B2),
+                                  backgroundColor: AppColors.softLavender,
+                                  disabledColor: selected
+                                      ? const Color(0xFF0891B2)
+                                      : AppColors.softLavender,
+                                  checkmarkColor: Colors.white,
+                                  side: BorderSide(
+                                    color: selected
+                                        ? const Color(0xFF0891B2)
+                                        : AppColors.lavenderBorder,
+                                  ),
+                                  labelStyle: AppTypography.caption(
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.deepPlum,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                  onSelected: isRunning
+                                      ? null
+                                      : (_) => _setPresets(rest: value),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    key: const ValueKey(
+                                      'study_tools_primary_timer_button',
+                                    ),
+                                    onPressed: _toggleTimer,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: isBreak
+                                          ? const Color(0xFF0891B2)
+                                          : AppColors.cosmicViolet,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    icon: Icon(
+                                      isRunning
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                    ),
+                                    label: Text(
+                                      isRunning
+                                          ? 'Pause'
+                                          : (isPaused ? 'Resume' : 'Start'),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'study_tools_reset_timer_button',
+                                  ),
+                                  onPressed: _reset,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.deepPlum,
+                                    backgroundColor: AppColors.softLavender,
+                                    side: const BorderSide(
+                                      color: AppColors.lavenderBorder,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.restart_alt_rounded),
+                                  label: const Text('Reset'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              isBreak
+                                  ? 'Choose a break, then start when you are ready.'
+                                  : 'Completed focus blocks add minutes to your study history.',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -832,297 +961,119 @@ class _StudyToolsScreenState extends State<StudyToolsScreen>
       ),
     );
   }
-  Widget _buildGalaxyPomodoroCard({
-    required bool isBreak,
-    required bool isRunning,
-    required bool isPaused,
-  }) {
-    final Color ambientGlowColor = isBreak
-        ? const Color(0xFF22D3EE)
-        : const Color(0xFF9F5FF3);
+  Widget _buildGalaxyPomodoroOrb({required bool isBreak}) {
+    const double outerSize = 218;
+    const double dialSize = 196;
 
-    return Container(
-      key: const ValueKey('study_tools_galaxy_pomodoro_card'),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          stops: <double>[0.0, 0.52, 1.0],
-          colors: <Color>[
-            Color(0xFF3B2378),
-            Color(0xFF2B1760),
-            Color(0xFF1C0E45),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: const Color(0xFF9F5FF3).withValues(alpha: 0.48),
-          width: 1.2,
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: const Color(0xFF10062E).withValues(alpha: 0.48),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-          BoxShadow(
-            color: ambientGlowColor.withValues(alpha: 0.16),
-            blurRadius: 20,
-            spreadRadius: -4,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: IgnorePointer(
+    return SizedBox(
+      key: const ValueKey('study_tools_galaxy_pomodoro_orb'),
+      width: outerSize,
+      height: outerSize,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          // Self-contained deep-space circular orb dial with soft outer aura.
+          Container(
+            width: dialSize,
+            height: dialSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: (isBreak
+                          ? const Color(0xFF06B6D4)
+                          : const Color(0xFF8B5CF6))
+                      .withValues(alpha: 0.34),
+                  blurRadius: 24,
+                  spreadRadius: 1,
+                ),
+                BoxShadow(
+                  color: (isBreak
+                          ? const Color(0xFF38BDF8)
+                          : const Color(0xFFF5B041))
+                      .withValues(alpha: 0.16),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, -0.15),
+                    radius: 0.85,
+                    stops: <double>[0.0, 0.56, 1.0],
+                    colors: <Color>[
+                      Color(0xFF3B2378),
+                      Color(0xFF241152),
+                      Color(0xFF160936),
+                    ],
+                  ),
+                ),
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: _GalaxyPomodoroBackdropPainter(isBreak: isBreak),
+                    painter: _GalaxyDialStarsPainter(isBreak: isBreak),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      CosmicIconBadge(
-                        icon: isBreak
-                            ? Icons.coffee_rounded
-                            : Icons.timer_rounded,
-                        tone: isBreak
-                            ? CosmicBadgeTone.aqua
-                            : CosmicBadgeTone.violet,
-                        size: 42,
-                        iconSize: 21,
-                        borderRadius: BorderRadius.circular(14),
+          ),
+          // Outer cosmic orbital progress ring & glowing tip orb.
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _PomodoroRingPainter(
+                progress: _timer.progress,
+                isBreak: isBreak,
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          isBreak ? 'Break timer' : 'Pomodoro focus',
-                          style: AppTypography.sectionTitle(
-                            color: Colors.white,
-                          ),
+                      decoration: BoxDecoration(
+                        color: isBreak
+                            ? const Color(0xFF22D3EE).withValues(alpha: 0.22)
+                            : const Color(0xFFF5B041).withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: isBreak
+                              ? const Color(0xFF22D3EE).withValues(alpha: 0.38)
+                              : const Color(0xFFF5B041).withValues(alpha: 0.38),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Center(
-                    child: SizedBox(
-                      width: 208,
-                      height: 208,
-                      child: CustomPaint(
-                        painter: _PomodoroRingPainter(
-                          progress: _timer.progress,
-                          isBreak: isBreak,
-                        ),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isBreak
-                                      ? const Color(
-                                          0xFF22D3EE,
-                                        ).withValues(alpha: 0.20)
-                                      : const Color(
-                                          0xFFF5B041,
-                                        ).withValues(alpha: 0.20),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isBreak
-                                        ? const Color(
-                                            0xFF22D3EE,
-                                          ).withValues(alpha: 0.36)
-                                        : const Color(
-                                            0xFFF5B041,
-                                          ).withValues(alpha: 0.36),
-                                  ),
-                                ),
-                                child: Text(
-                                  isBreak ? 'Break' : 'Focus',
-                                  style: AppTypography.caption(
-                                    color: isBreak
-                                        ? const Color(0xFFA5F3FC)
-                                        : const Color(0xFFFDE68A),
-                                  ).copyWith(fontWeight: FontWeight.w800),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _timer.formattedTime,
-                                style: AppTypography.statNumber(
-                                  color: Colors.white,
-                                  fontSize: 44,
-                                ).copyWith(
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: Text(
+                        isBreak ? 'Break' : 'Focus',
+                        style: AppTypography.caption(
+                          color: isBreak
+                              ? const Color(0xFFA5F3FC)
+                              : const Color(0xFFFDE68A),
+                        ).copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: _focusPresets.map((int value) {
-                        final bool selected =
-                            _timer.selectedFocusMinutes == value;
-                        return _galaxyPresetChip(
-                          label: 'Focus $value min',
-                          selected: selected,
-                          selectedFill: const Color(0xFF7C2AE8),
-                          selectedBorder: const Color(
-                            0xFF9F5FF3,
-                          ).withValues(alpha: 0.85),
-                          disabled: isRunning,
-                          onSelected: () => _setPresets(focus: value),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Center(
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: _breakPresets.map((int value) {
-                        final bool selected =
-                            _timer.selectedBreakMinutes == value;
-                        return _galaxyPresetChip(
-                          label: 'Break $value min',
-                          selected: selected,
-                          selectedFill: const Color(0xFF0891B2),
-                          selectedBorder: const Color(
-                            0xFF22D3EE,
-                          ).withValues(alpha: 0.80),
-                          disabled: isRunning,
-                          onSelected: () => _setPresets(rest: value),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const ValueKey(
-                            'study_tools_primary_timer_button',
-                          ),
-                          onPressed: _toggleTimer,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: isBreak
-                                ? const Color(0xFF0891B2)
-                                : const Color(0xFF7C2AE8),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(0, 48),
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: Icon(
-                            isRunning
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                          ),
-                          label: Text(
-                            isRunning
-                                ? 'Pause'
-                                : (isPaused ? 'Resume' : 'Start'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        key: const ValueKey(
-                          'study_tools_reset_timer_button',
-                        ),
-                        onPressed: _reset,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          backgroundColor: Colors.white.withValues(alpha: 0.12),
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.28),
-                          ),
-                          minimumSize: const Size(0, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: const StadiumBorder(),
-                        ),
-                        icon: const Icon(Icons.restart_alt_rounded),
-                        label: const Text('Reset'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Text(
-                      isBreak
-                          ? 'Choose a break, then start when you are ready.'
-                          : 'Completed focus blocks add minutes to your study history.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.caption(
-                        color: AppColors.moonLavender.withValues(alpha: 0.88),
+                    const SizedBox(height: 6),
+                    Text(
+                      _timer.formattedTime,
+                      style: AppTypography.statNumber(
+                        color: Colors.white,
+                        fontSize: 42,
+                      ).copyWith(
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _galaxyPresetChip({
-    required String label,
-    required bool selected,
-    required Color selectedFill,
-    required Color selectedBorder,
-    required bool disabled,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      selectedColor: selectedFill,
-      backgroundColor: Colors.white.withValues(alpha: 0.10),
-      disabledColor: selected
-          ? selectedFill.withValues(alpha: 0.82)
-          : Colors.white.withValues(alpha: 0.08),
-      checkmarkColor: Colors.white,
-      shape: const StadiumBorder(),
-      side: BorderSide(
-        color: selected
-            ? selectedBorder
-            : Colors.white.withValues(alpha: 0.22),
-      ),
-      labelStyle: AppTypography.caption(
-        color: selected
-            ? Colors.white
-            : Colors.white.withValues(alpha: disabled ? 0.60 : 1.0),
-      ).copyWith(fontWeight: FontWeight.w700),
-      onSelected: disabled ? null : (_) => onSelected(),
     );
   }
 }
@@ -1145,34 +1096,32 @@ class _GalaxyStarSpec {
   final bool isSparkle;
 }
 
-class _GalaxyPomodoroBackdropPainter extends CustomPainter {
-  const _GalaxyPomodoroBackdropPainter({required this.isBreak});
+class _GalaxyDialStarsPainter extends CustomPainter {
+  const _GalaxyDialStarsPainter({required this.isBreak});
 
   final bool isBreak;
 
   static const List<_GalaxyStarSpec> _stars = <_GalaxyStarSpec>[
-    _GalaxyStarSpec(0.10, 0.18, 3.6, 0.58, isGold: true, isSparkle: true),
-    _GalaxyStarSpec(0.88, 0.13, 4.0, 0.64, isSparkle: true),
-    _GalaxyStarSpec(0.76, 0.24, 1.5, 0.45),
-    _GalaxyStarSpec(0.18, 0.30, 1.4, 0.42),
-    _GalaxyStarSpec(0.91, 0.36, 3.2, 0.52, isGold: true, isSparkle: true),
-    _GalaxyStarSpec(0.08, 0.45, 2.8, 0.46, isSparkle: true),
-    _GalaxyStarSpec(0.84, 0.50, 1.5, 0.40, isGold: true),
-    _GalaxyStarSpec(0.15, 0.56, 1.6, 0.48),
-    _GalaxyStarSpec(0.93, 0.61, 1.4, 0.38),
-    _GalaxyStarSpec(0.09, 0.72, 3.3, 0.44, isGold: true, isSparkle: true),
-    _GalaxyStarSpec(0.87, 0.74, 3.5, 0.48, isSparkle: true),
-    _GalaxyStarSpec(0.24, 0.86, 1.3, 0.35),
-    _GalaxyStarSpec(0.74, 0.88, 1.5, 0.40, isGold: true),
-    _GalaxyStarSpec(0.56, 0.11, 2.6, 0.42, isSparkle: true),
+    _GalaxyStarSpec(0.30, 0.22, 3.2, 0.72, isGold: true, isSparkle: true),
+    _GalaxyStarSpec(0.70, 0.24, 3.5, 0.76, isSparkle: true),
+    _GalaxyStarSpec(0.50, 0.16, 1.3, 0.56),
+    _GalaxyStarSpec(0.21, 0.38, 1.5, 0.54, isGold: true),
+    _GalaxyStarSpec(0.79, 0.39, 1.4, 0.58),
+    _GalaxyStarSpec(0.18, 0.55, 2.7, 0.62, isSparkle: true),
+    _GalaxyStarSpec(0.82, 0.57, 2.9, 0.64, isGold: true, isSparkle: true),
+    _GalaxyStarSpec(0.26, 0.72, 1.4, 0.55),
+    _GalaxyStarSpec(0.74, 0.73, 1.5, 0.56, isGold: true),
+    _GalaxyStarSpec(0.41, 0.80, 3.1, 0.66, isSparkle: true),
+    _GalaxyStarSpec(0.61, 0.82, 1.4, 0.52),
+    _GalaxyStarSpec(0.51, 0.86, 2.5, 0.58, isGold: true, isSparkle: true),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Soft nebula bloom behind the orbital ring.
-    final Offset nebulaCenter = Offset(size.width * 0.5, size.height * 0.37);
-    final double nebulaRadius = size.shortestSide * 0.62;
-    final Color primaryNebula = isBreak
+    // Subtle inner nebula glow behind the center digits.
+    final Offset nebulaCenter = Offset(size.width * 0.5, size.height * 0.44);
+    final double nebulaRadius = size.shortestSide * 0.48;
+    final Color nebulaTint = isBreak
         ? const Color(0xFF22D3EE)
         : const Color(0xFF9F5FF3);
     canvas.drawCircle(
@@ -1181,37 +1130,14 @@ class _GalaxyPomodoroBackdropPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            primaryNebula.withValues(alpha: 0.14),
-            primaryNebula.withValues(alpha: 0.04),
+            nebulaTint.withValues(alpha: 0.18),
             Colors.transparent,
           ],
-          stops: const <double>[0.0, 0.55, 1.0],
         ).createShader(
           Rect.fromCircle(center: nebulaCenter, radius: nebulaRadius),
         ),
     );
 
-    // Subtle secondary accent mist near bottom right for depth.
-    final Offset secondaryCenter = Offset(size.width * 0.84, size.height * 0.78);
-    final double secondaryRadius = size.shortestSide * 0.44;
-    final Color secondaryColor = isBreak
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFFF5B041);
-    canvas.drawCircle(
-      secondaryCenter,
-      secondaryRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            secondaryColor.withValues(alpha: 0.08),
-            Colors.transparent,
-          ],
-        ).createShader(
-          Rect.fromCircle(center: secondaryCenter, radius: secondaryRadius),
-        ),
-    );
-
-    // Subtle starfield & 4-point sparkles.
     for (final _GalaxyStarSpec star in _stars) {
       final Offset center = Offset(size.width * star.dx, size.height * star.dy);
       final Color starColor =
@@ -1269,7 +1195,7 @@ class _GalaxyPomodoroBackdropPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GalaxyPomodoroBackdropPainter oldDelegate) {
+  bool shouldRepaint(covariant _GalaxyDialStarsPainter oldDelegate) {
     return oldDelegate.isBreak != isBreak;
   }
 }
@@ -1286,36 +1212,17 @@ class _PomodoroRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = size.center(Offset.zero);
-    final double radius = (size.shortestSide * 0.5) - 14;
+    final double radius = (size.shortestSide * 0.5) - 18;
     final Rect arcRect = Rect.fromCircle(center: center, radius: radius);
 
-    // Soft radial halo glow behind the orbital ring.
-    final Color haloColor = isBreak
-        ? const Color(0xFF22D3EE)
-        : const Color(0xFF9F5FF3);
-    final double haloRadius = radius + 18;
-    canvas.drawCircle(
-      center,
-      haloRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            haloColor.withValues(alpha: 0.18),
-            haloColor.withValues(alpha: 0.12),
-            Colors.transparent,
-          ],
-          stops: const <double>[0.45, 0.78, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: haloRadius)),
-    );
-
-    // Translucent white inactive track.
+    // Subtle translucent track over the dark galaxy orb perimeter.
     canvas.drawCircle(
       center,
       radius,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.14)
+        ..color = Colors.white.withValues(alpha: 0.16)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 12
+        ..strokeWidth = 11
         ..isAntiAlias = true,
     );
 
@@ -1324,31 +1231,31 @@ class _PomodoroRingPainter extends CustomPainter {
 
     final double sweepAngle = math.pi * 2 * clampedProgress;
 
-    // Slight negative phase shift ensures the round start cap at 12 o'clock
-    // stays pure startColor without wrapping across the 0/2π gradient seam.
+    // Slight negative phase shift keeps the rounded start cap at 12 o'clock
+    // pure startColor with no seam wrap.
     final SweepGradient gradient = SweepGradient(
       startAngle: 0.0,
       endAngle: math.pi * 2,
-      transform: const GradientRotation(-math.pi / 2 - 0.18),
-      stops: const <double>[0.0, 0.05, 0.52, 0.96, 1.0],
+      transform: const GradientRotation(-math.pi / 2 - 0.16),
+      stops: const <double>[0.0, 0.05, 0.50, 0.95, 1.0],
       colors: isBreak
           ? const <Color>[
-              Color(0xFF22D3EE),
-              Color(0xFF22D3EE),
-              Color(0xFF2DD4BF),
+              Color(0xFF06B6D4),
+              Color(0xFF06B6D4),
               Color(0xFF38BDF8),
-              Color(0xFF22D3EE),
+              Color(0xFFA5F3FC),
+              Color(0xFF06B6D4),
             ]
           : const <Color>[
+              Color(0xFF8B5CF6),
+              Color(0xFF8B5CF6),
+              Color(0xFFEC4899),
               Color(0xFFF5B041),
-              Color(0xFFF5B041),
-              Color(0xFFC084FC),
-              Color(0xFFA855F7),
-              Color(0xFFF5B041),
+              Color(0xFF8B5CF6),
             ],
     );
 
-    // Subtle soft glow under the active progress arc.
+    // Soft bloom behind the active sweep arc.
     canvas.drawArc(
       arcRect,
       -math.pi / 2,
@@ -1357,13 +1264,12 @@ class _PomodoroRingPainter extends CustomPainter {
       Paint()
         ..shader = gradient.createShader(arcRect)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 16
+        ..strokeWidth = 15
         ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5)
-        ..color = Colors.white.withValues(alpha: 0.35),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
 
-    // Vibrant active sweep arc.
+    // Vibrant cosmic sweep arc.
     canvas.drawArc(
       arcRect,
       -math.pi / 2,
@@ -1372,37 +1278,37 @@ class _PomodoroRingPainter extends CustomPainter {
       Paint()
         ..shader = gradient.createShader(arcRect)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 12
+        ..strokeWidth = 11
         ..strokeCap = StrokeCap.round
         ..isAntiAlias = true,
     );
 
-    // Luminous orb dot at the leading tip of the progress arc.
+    // Bright glowing star-orb dot at the leading tip of the progress arc.
     final double tipAngle = -math.pi / 2 + sweepAngle;
     final Offset tipCenter = Offset(
       center.dx + radius * math.cos(tipAngle),
       center.dy + radius * math.sin(tipAngle),
     );
     final Color orbGlowColor = isBreak
-        ? const Color(0xFF67E8F9)
+        ? const Color(0xFFA5F3FC)
         : const Color(0xFFFDE68A);
 
     canvas.drawCircle(
       tipCenter,
-      10.5,
+      11.0,
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            orbGlowColor.withValues(alpha: 0.72),
-            orbGlowColor.withValues(alpha: 0.18),
+            orbGlowColor.withValues(alpha: 0.85),
+            orbGlowColor.withValues(alpha: 0.24),
             Colors.transparent,
           ],
-          stops: const <double>[0.0, 0.55, 1.0],
-        ).createShader(Rect.fromCircle(center: tipCenter, radius: 10.5)),
+          stops: const <double>[0.0, 0.52, 1.0],
+        ).createShader(Rect.fromCircle(center: tipCenter, radius: 11.0)),
     );
     canvas.drawCircle(
       tipCenter,
-      4.4,
+      4.5,
       Paint()
         ..color = orbGlowColor
         ..style = PaintingStyle.fill
@@ -1410,7 +1316,7 @@ class _PomodoroRingPainter extends CustomPainter {
     );
     canvas.drawCircle(
       tipCenter,
-      2.3,
+      2.4,
       Paint()
         ..color = Colors.white
         ..style = PaintingStyle.fill
