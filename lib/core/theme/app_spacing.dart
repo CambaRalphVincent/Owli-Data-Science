@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shared spacing and radius tokens for the Cosmic Purple design system.
+/// Shared spacing and radius tokens so layouts stay consistent while the UI
+/// is still a neutral wireframe-level shell.
 class AppSpacing {
   const AppSpacing._();
 
@@ -12,7 +13,7 @@ class AppSpacing {
   static const double xl = 24;
   static const double xxl = 32;
 
-  /// Standard horizontal page padding.
+  /// Standard horizontal page padding (wireframes use ~16dp gutters).
   static const EdgeInsets pagePadding = EdgeInsets.symmetric(
     horizontal: lg,
     vertical: lg,
@@ -24,7 +25,5 @@ class AppSpacing {
   static const double radiusSm = 8;
   static const double radiusMd = 12;
   static const double radiusLg = 16;
-  static const double radiusInput = 20;
-  static const double radiusCard = 28;
   static const double radiusPill = 999;
 }

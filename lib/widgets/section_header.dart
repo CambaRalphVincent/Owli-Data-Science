@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Row with a section title and an optional trailing text action.
+/// Row with a section title and an optional trailing text action, matching
+/// the "Jump back in / View All" and "Cards (12) / + Add Card" headers in the
+/// wireframes.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,

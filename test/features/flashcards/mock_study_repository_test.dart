@@ -16,6 +16,7 @@ void main() {
   });
 
   group('Repository Initialization', () {
+    // TEST 1
     test('Implements the StudyRepository contract', () async {
       expect(repository, isA<StudyRepository>());
       expect(repository.userId, 'mock_user');
@@ -26,6 +27,7 @@ void main() {
       expect(decks.every((deck) => deck.ownerId == repository.userId), isTrue);
     });
 
+    // TEST 2
     test('Rejects an empty user ID', () {
       expect(
         () => MockStudyRepository(store: store, userId: '   '),
@@ -35,6 +37,7 @@ void main() {
   });
 
   group('Repository Deck Management', () {
+    // TEST 3
     test('Creates a deck with owner and subject IDs', () async {
       await repository.createDeck(
         subjectId: 'subject_001',
@@ -52,6 +55,7 @@ void main() {
       expect(created.description, 'HTML and CSS');
     });
 
+    // TEST 4
     test('Updates a deck while preserving ownership', () async {
       await repository.createDeck(
         subjectId: 'subject_001',
@@ -79,6 +83,7 @@ void main() {
       expect(after.createdAt, before.createdAt);
     });
 
+    // TEST 5
     test('Deleting a deck removes cards and progress', () async {
       await repository.saveSessionResults(
         deckId: 'deck_001',
@@ -106,6 +111,7 @@ void main() {
   });
 
   group('Repository Flashcard Management', () {
+    // TEST 6
     test('Creates and retrieves flashcards', () async {
       await repository.createFlashcard(
         deckId: 'deck_001',
@@ -123,6 +129,7 @@ void main() {
       expect(created.deckId, 'deck_001');
     });
 
+    // TEST 7
     test('Updating card content invalidates progress', () async {
       await repository.saveSessionResults(
         deckId: 'deck_001',
@@ -146,6 +153,7 @@ void main() {
       expect(await repository.fetchProgress(deckId: 'deck_001'), isEmpty);
     });
 
+    // TEST 8
     test('Deleting a flashcard removes its progress', () async {
       await repository.saveSessionResults(
         deckId: 'deck_001',
@@ -170,6 +178,7 @@ void main() {
   });
 
   group('Repository Study Progress', () {
+    // TEST 9
     test('Saves and updates latest study outcomes', () async {
       await repository.saveSessionResults(
         deckId: 'deck_001',
@@ -217,6 +226,7 @@ void main() {
   });
 
   group('Repository User Isolation', () {
+    // TEST 10
     test('Different users only see their own decks', () async {
       final otherRepository = MockStudyRepository(
         store: store,
@@ -245,6 +255,7 @@ void main() {
       );
     });
 
+    // TEST 11
     test('Rejects unauthorized deck operations', () async {
       final otherRepository = MockStudyRepository(
         store: store,
@@ -323,6 +334,7 @@ void main() {
   });
 
   group('Repository Validation', () {
+    // TEST 12
     test('Rejects invalid data without partial changes', () async {
       await expectLater(
         repository.createDeck(subjectId: '   ', title: 'Invalid Subject'),

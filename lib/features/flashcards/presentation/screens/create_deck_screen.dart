@@ -1,10 +1,5 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/widgets/cosmic_widgets.dart';
 import '../../domain/models/deck.dart';
 
 class DeckDraft {
@@ -16,6 +11,7 @@ class DeckDraft {
 
 class CreateDeckScreen extends StatefulWidget {
   final Deck? initialDeck;
+
   final Future<void> Function(DeckDraft draft)? onSubmit;
 
   const CreateDeckScreen({super.key, this.initialDeck, this.onSubmit});
@@ -25,13 +21,17 @@ class CreateDeckScreen extends StatefulWidget {
 }
 
 class _CreateDeckScreenState extends State<CreateDeckScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
 
   bool _isSaving = false;
   bool _saveFailed = false;
+
+  static const primaryColor = Color(0xFF7C3AED);
+  static const backgroundColor = Color(0xFFFAF8FF);
+  static const lavenderColor = Color(0xFFEDE9FE);
 
   bool get _isEditing => widget.initialDeck != null;
 
@@ -55,52 +55,21 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
     super.dispose();
   }
 
-  bool get _hasUnsavedChanges =>
-      _titleController.text.trim() !=
-          (widget.initialDeck?.title ?? '').trim() ||
-      _descriptionController.text.trim() !=
-          (widget.initialDeck?.description ?? '').trim();
+  // ==================================================
+  // ASYNCHRONOUS DECK SAVING
+  // ==================================================
 
-  Future<void> _requestClose() async {
-    if (_isSaving) return;
-    if (!_hasUnsavedChanges) {
-      Navigator.of(context).pop();
-      return;
-    }
-    final CosmicUnsavedChangesChoice? choice =
-        await showCosmicUnsavedChangesDialog(context);
-    if (!mounted || choice == null || choice == CosmicUnsavedChangesChoice.cancel) {
-      return;
-    }
-    if (choice == CosmicUnsavedChangesChoice.discard) {
-      Navigator.of(context).pop();
-    } else {
-      await _submitDeck(confirmEdit: false);
-    }
-  }
-
-  Future<void> _submitDeck({bool confirmEdit = true}) async {
+  Future<void> _submitDeck() async {
     if (_isSaving || !_formKey.currentState!.validate()) {
       return;
     }
 
-    if (_isEditing && confirmEdit && _hasUnsavedChanges) {
-      final bool? confirmed = await showCosmicConfirmDialog(
-        context,
-        title: 'Save changes?',
-        message: 'Apply your updates to this deck?',
-        confirmLabel: 'Save Changes',
-        isDestructive: false,
-      );
-      if (!mounted || confirmed != true) return;
-    }
-
-    final DeckDraft draft = DeckDraft(
+    final draft = DeckDraft(
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim(),
     );
 
-    final Future<void> Function(DeckDraft draft)? callback = widget.onSubmit;
+    final callback = widget.onSubmit;
 
     // Preserve the existing draft-returning behavior.
     if (callback == null) {
@@ -138,276 +107,239 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
     }
   }
 
-  InputDecoration _inputDecoration({required String hint}) {
+  // ==================================================
+  // INPUT DECORATION
+  // ==================================================
+
+  InputDecoration _inputDecoration({
+    required String label,
+    required String hint,
+  }) {
     return InputDecoration(
+      labelText: label,
       hintText: hint,
-      hintStyle: TextStyle(
-        color: AppColors.mutedPlum.withValues(alpha: 0.72),
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-      ),
       filled: true,
-      fillColor: AppColors.softLavender,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      fillColor: Colors.white,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-        borderSide: const BorderSide(color: AppColors.lavenderBorder),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0xFFE8E2F3)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-        borderSide: const BorderSide(color: AppColors.lavenderBorder),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0xFFE8E2F3)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-        borderSide: const BorderSide(
-          color: AppColors.primaryPurple,
-          width: 1.6,
-        ),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: primaryColor, width: 2),
       ),
     );
   }
 
+  // ==================================================
+  // SCREEN
+  // ==================================================
+
   @override
   Widget build(BuildContext context) {
     return PopScope<DeckDraft>(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, DeckDraft? result) {
-        if (!didPop) unawaited(_requestClose());
-      },
-      child: CosmicBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: Row(
-                    children: <Widget>[
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: _isSaving ? null : _requestClose,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.cardSurface,
-                          foregroundColor: AppColors.deepPlum,
-                          fixedSize: const Size(44, 44),
-                          padding: EdgeInsets.zero,
-                        ),
-                        icon: const Icon(Icons.chevron_left_rounded, size: 26),
-                      ),
-                      Expanded(
-                        child: Text(
-                          _isEditing ? 'Edit Deck' : 'New Deck',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 44),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                      children: <Widget>[
-                        const Center(
-                          child: OwliMascotBadge(size: 74, showOrbits: true),
-                        ),
-                        const SizedBox(height: 14),
-                        CosmicCard(
-                          showBackPlate: true,
-                          padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Text(
-                                _isEditing
-                                    ? 'Update your deck'
-                                    : 'Start learning something new',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppColors.deepPlum,
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Organize your flashcards into a deck.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: AppColors.mutedPlum,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 22),
+      canPop: !_isSaving,
+      child: Scaffold(
+        backgroundColor: backgroundColor,
 
-                              const Text(
-                                'Deck title',
-                                style: TextStyle(
-                                  color: AppColors.deepPlum,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _titleController,
-                                enabled: !_isSaving,
-                                textCapitalization:
-                                    TextCapitalization.sentences,
-                                textInputAction: TextInputAction.next,
-                                maxLength: 80,
-                                style: const TextStyle(
-                                  color: AppColors.deepPlum,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                decoration: _inputDecoration(
-                                  hint: 'e.g. Automata Theory',
-                                ),
-                                validator: (String? value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Please enter a deck title.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
+        appBar: AppBar(
+          title: Text(
+            _isEditing ? 'Edit Deck' : 'Create Deck',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: backgroundColor,
+          surfaceTintColor: Colors.transparent,
+        ),
 
-                              const Text(
-                                'Description (optional)',
-                                style: TextStyle(
-                                  color: AppColors.deepPlum,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _descriptionController,
-                                enabled: !_isSaving,
-                                textCapitalization:
-                                    TextCapitalization.sentences,
-                                minLines: 3,
-                                maxLines: 5,
-                                maxLength: 200,
-                                style: const TextStyle(
-                                  color: AppColors.deepPlum,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                decoration: _inputDecoration(
-                                  hint: 'What is this deck about?',
-                                ),
-                              ),
-                              const SizedBox(height: 16),
+        body: SafeArea(
+          child: Form(
+            key: _formKey,
 
-                              if (_saveFailed) ...<Widget>[
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.destructiveRed.withValues(
-                                      alpha: 0.08,
-                                    ),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: AppColors.destructiveRed
-                                          .withValues(alpha: 0.28),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Unable to confirm deck creation. '
-                                    'Your input has been preserved. '
-                                    'If the connection was interrupted, '
-                                    'check your library before trying again.',
-                                    key: ValueKey('deck_save_error'),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: AppColors.destructiveRed,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                              ],
+            child: ListView(
+              padding: const EdgeInsets.all(24),
 
-                              FilledButton(
-                                key: const ValueKey('submit_deck_button'),
-                                onPressed: _isSaving ? null : _submitDeck,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primaryPurple,
-                                  foregroundColor: Colors.white,
-                                  disabledBackgroundColor:
-                                      AppColors.primaryPurple.withValues(
-                                        alpha: 0.55,
-                                      ),
-                                  disabledForegroundColor: Colors.white,
-                                  minimumSize: const Size.fromHeight(54),
-                                  shape: const StadiumBorder(),
-                                ),
-                                child: _isSaving
-                                    ? const Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: <Widget>[
-                                          SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          SizedBox(width: 12),
-                                          Text(
-                                            'Saving...',
-                                            key: ValueKey('deck_saving_state'),
-                                            style: TextStyle(
-                                              fontSize: 15.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : Text(
-                                        _isEditing
-                                            ? 'Save Changes'
-                                            : 'Create Deck',
-                                        style: const TextStyle(
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isEditing
-                                    ? 'Your existing flashcards will be preserved.'
-                                    : 'You can add flashcards after creating your deck.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.mutedPlum,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+              children: [
+                Center(
+                  child: Container(
+                    width: 80,
+                    height: 80,
+
+                    decoration: BoxDecoration(
+                      color: lavenderColor,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+
+                    child: const Icon(
+                      Icons.style_outlined,
+                      size: 40,
+                      color: primaryColor,
                     ),
                   ),
+                ),
+
+                const SizedBox(height: 24),
+
+                Text(
+                  _isEditing
+                      ? 'Update your deck'
+                      : 'Start learning something new',
+
+                  textAlign: TextAlign.center,
+
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                const Text(
+                  'Organize your flashcards into a deck.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black54),
+                ),
+
+                const SizedBox(height: 32),
+
+                // ======================================
+                // DECK TITLE
+                // ======================================
+                TextFormField(
+                  controller: _titleController,
+
+                  enabled: !_isSaving,
+
+                  textCapitalization: TextCapitalization.sentences,
+
+                  textInputAction: TextInputAction.next,
+
+                  maxLength: 80,
+
+                  decoration: _inputDecoration(
+                    label: 'Deck title *',
+                    hint: 'e.g. Automata Theory',
+                  ),
+
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter a deck title.';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                // ======================================
+                // OPTIONAL DESCRIPTION
+                // ======================================
+                TextFormField(
+                  controller: _descriptionController,
+
+                  enabled: !_isSaving,
+
+                  textCapitalization: TextCapitalization.sentences,
+
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 200,
+
+                  decoration: _inputDecoration(
+                    label: 'Description (optional)',
+                    hint: 'What is this deck about?',
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // ======================================
+                // SAVE ERROR STATE
+                // ======================================
+                if (_saveFailed) ...[
+                  const Text(
+                    'Unable to confirm deck creation. '
+                    'Your input has been preserved. '
+                    'If the connection was interrupted, '
+                    'check your library before trying again.',
+
+                    key: ValueKey('deck_save_error'),
+
+                    textAlign: TextAlign.center,
+
+                    style: TextStyle(color: Colors.red),
+                  ),
+
+                  const SizedBox(height: 16),
+                ],
+
+                // ======================================
+                // CREATE OR SAVE DECK
+                // ======================================
+                FilledButton(
+                  key: const ValueKey('submit_deck_button'),
+
+                  onPressed: _isSaving ? null : _submitDeck,
+
+                  style: FilledButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+
+                    minimumSize: const Size.fromHeight(54),
+
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+
+                  child: _isSaving
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+
+                          children: [
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            ),
+
+                            SizedBox(width: 12),
+
+                            Text(
+                              'Saving...',
+                              key: ValueKey('deck_saving_state'),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          _isEditing ? 'Save Changes' : 'Create Deck',
+
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+
+                const SizedBox(height: 16),
+
+                Text(
+                  _isEditing
+                      ? 'Your existing flashcards will be preserved.'
+                      : 'You can add flashcards after creating your deck.',
+
+                  textAlign: TextAlign.center,
+
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
               ],
             ),

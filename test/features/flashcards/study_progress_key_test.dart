@@ -4,6 +4,7 @@ import 'package:owli/features/flashcards/data/mappers/study_progress_key.dart';
 
 void main() {
   group('Study Progress Identity', () {
+    // TEST 1
     test('Builds the expected deterministic ID', () {
       expect(
         StudyProgressKey.build(
@@ -15,6 +16,7 @@ void main() {
       );
     });
 
+    // TEST 2
     test('Repeated identity produces the same key', () {
       String build() => StudyProgressKey.build(
         userId: 'user_001',
@@ -25,6 +27,7 @@ void main() {
       expect(build(), build());
     });
 
+    // TEST 3
     test('Different users produce different keys', () {
       final first = StudyProgressKey.build(
         userId: 'user_a',
@@ -41,6 +44,7 @@ void main() {
       expect(first, isNot(second));
     });
 
+    // TEST 4
     test('Different decks produce different keys', () {
       final first = StudyProgressKey.build(
         userId: 'user_001',
@@ -57,6 +61,7 @@ void main() {
       expect(first, isNot(second));
     });
 
+    // TEST 5
     test('Different cards produce different keys', () {
       final first = StudyProgressKey.build(
         userId: 'user_001',
@@ -73,6 +78,7 @@ void main() {
       expect(first, isNot(second));
     });
 
+    // TEST 6
     test('Rejects malformed identity components', () {
       final invalidIds = [
         '',

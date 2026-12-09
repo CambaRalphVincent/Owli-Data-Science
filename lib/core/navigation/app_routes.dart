@@ -28,7 +28,8 @@ class AppRoutes {
   static const String sessionComplete = '/study/complete';
 }
 
-/// Bottom navigation destinations: Home | Notes | Study | Account.
+/// Bottom navigation destinations, in the order of the wireframes:
+/// Home | Notes | Study | Account.
 class AppTabs {
   const AppTabs._();
 
