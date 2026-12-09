@@ -438,5 +438,57 @@ void main() {
         PomodoroTimerController.instance.resetForTest();
       },
     );
+
+    testWidgets(
+      'syncHomeWidget sends due cardsJson and streakDays over study_bubble channel',
+      (WidgetTester tester) async {
+        final MockStudyRepository repository = MockStudyRepository();
+        const MethodChannel channel = MethodChannel(
+          StudyBubbleService.channelName,
+        );
+        final List<Map<Object?, Object?>> recordedPayloads =
+            <Map<Object?, Object?>>[];
+
+        StudyBubbleService.instance.allowChannelInTests = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              if (call.method == 'syncWidgetData') {
+                recordedPayloads.add(
+                  Map<Object?, Object?>.from(
+                    call.arguments as Map<Object?, Object?>,
+                  ),
+                );
+                return true;
+              }
+              return null;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        await StudyBubbleService.instance.syncHomeWidget(
+          repository: repository,
+        );
+
+        expect(recordedPayloads, hasLength(1));
+        final Map<Object?, Object?> payload = recordedPayloads.first;
+        expect(payload['streakDays'], isA<int>());
+        expect(payload['cardsJson'], isA<String>());
+
+        final List<dynamic> decodedCards =
+            jsonDecode(payload['cardsJson']! as String) as List<dynamic>;
+        expect(decodedCards, isNotEmpty);
+        final Map<String, dynamic> firstCard =
+            decodedCards.first as Map<String, dynamic>;
+        expect(firstCard['deckTitle'], isA<String>());
+        expect(firstCard['front'], isA<String>());
+        expect(firstCard['back'], isA<String>());
+
+        final int expectedStreak =
+            (await repository.fetchStudyStreak()).currentDays;
+        expect(payload['streakDays'], expectedStreak);
+      },
+    );
   });
 }

@@ -142,6 +142,7 @@ class MainActivity : FlutterActivity() {
                         val cardsJson = call.argument<String>("cardsJson")
                         if (cardsJson != null) {
                             StudyBubbleService.saveDueCardsJson(this@MainActivity, cardsJson)
+                            OwliFlashcardWidgetProvider.refreshAllWidgets(this@MainActivity)
                         }
                         val enabled = call.argument<Boolean>("shieldEnabled")
                         val packages = call.argument<List<String>>("watchedPackages")
@@ -168,7 +169,23 @@ class MainActivity : FlutterActivity() {
                     "syncDueCards" -> {
                         val cardsJson = call.argument<String>("cardsJson") ?: "[]"
                         StudyBubbleService.saveDueCardsJson(this@MainActivity, cardsJson)
+                        OwliFlashcardWidgetProvider.refreshAllWidgets(this@MainActivity)
                         if (StudyBubbleService.isRunning) {
+                            startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
+                        }
+                        result.success(true)
+                    }
+                    "syncWidgetData" -> {
+                        val cardsJson = call.argument<String>("cardsJson")
+                        if (cardsJson != null) {
+                            StudyBubbleService.saveDueCardsJson(this@MainActivity, cardsJson)
+                        }
+                        val streakDays = call.argument<Int>("streakDays")
+                        if (streakDays != null) {
+                            StudyBubbleService.saveStreakDays(this@MainActivity, streakDays)
+                        }
+                        OwliFlashcardWidgetProvider.refreshAllWidgets(this@MainActivity)
+                        if (cardsJson != null && StudyBubbleService.isRunning) {
                             startStudyBubbleService(StudyBubbleService.ACTION_REFRESH_DATA)
                         }
                         result.success(true)
@@ -196,6 +213,15 @@ class MainActivity : FlutterActivity() {
                         val totalSeconds = call.argument<Int>("totalSeconds") ?: 0
                         val endTimeMs = call.argument<Number>("endTimeMs")?.toLong()
                         StudyBubbleService.savePomodoroState(
+                            this@MainActivity,
+                            isActive = isActive,
+                            isRunning = isRunning,
+                            isBreak = isBreak,
+                            remainingSeconds = remainingSeconds,
+                            totalSeconds = totalSeconds,
+                            endTimeMs = endTimeMs,
+                        )
+                        PomodoroNotificationManager.updateFromState(
                             this@MainActivity,
                             isActive = isActive,
                             isRunning = isRunning,

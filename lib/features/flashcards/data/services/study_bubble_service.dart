@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/models/deck.dart';
 import '../../domain/models/flashcard.dart';
 import '../../domain/models/study_progress.dart';
+import '../../domain/models/study_streak.dart';
 import '../../domain/repositories/study_repository.dart';
 import '../../domain/services/pomodoro_timer_controller.dart';
 
@@ -353,9 +354,32 @@ class StudyBubbleService {
       } on PlatformException {
         // Keep local summary intact.
       }
+      unawaited(syncHomeWidget(repository: repository));
     }
 
     return BubbleSyncSummary(cardCount: payload.length, deckCount: deckCount);
+  }
+
+  /// Collects due flashcards and the current study streak from [repository]
+  /// and pushes them to Android's interactive Home Screen Widget.
+  Future<void> syncHomeWidget({required StudyRepository repository}) async {
+    if (!isAndroidSupported) return;
+    try {
+      final List<Map<String, String>> payload = await _collectCardsPayload(
+        repository,
+      );
+      final StudyStreak streak = await repository.fetchStudyStreak();
+      await _channel.invokeMethod<bool>('syncWidgetData', <String, Object>{
+        'cardsJson': jsonEncode(payload),
+        'streakDays': streak.currentDays,
+      });
+    } on MissingPluginException {
+      // Safe no-op on non-Android platforms and tests.
+    } on PlatformException {
+      // Non-fatal; widget will resync on the next dashboard refresh.
+    } catch (_) {
+      // Best-effort sync so widget updates never interrupt callers.
+    }
   }
 
   /// Syncs due cards + shield configuration and starts the floating overlay.

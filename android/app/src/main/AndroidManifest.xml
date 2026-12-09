@@ -15,7 +15,8 @@
     <application
         android:label="Owli"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
 
         <activity
             android:name=".MainActivity"
@@ -52,6 +53,22 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating study flashcard overlay and optional Doomscroll Shield focus nudge." />
         </service>
+
+        <receiver
+            android:name=".PomodoroNotificationReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".OwliFlashcardWidgetProvider"
+            android:exported="true"
+            android:label="Owli Flashcards">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/owli_flashcard_widget_info" />
+        </receiver>
 
         <receiver
             android:exported="false"

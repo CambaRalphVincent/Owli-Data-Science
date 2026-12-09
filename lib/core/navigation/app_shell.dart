@@ -388,6 +388,9 @@ class _AppShellState extends State<AppShell>
           _weeklyFocusMinutes = streak.weeklyFocusMinutes;
           _weeklyFocusGoalMinutes = goal.weeklyFocusMinuteTarget;
         });
+        unawaited(
+          StudyBubbleService.instance.syncHomeWidget(repository: repository),
+        );
       } else if (mounted && notesRepository != null) {
         final recentNotes = notes
             .take(2)

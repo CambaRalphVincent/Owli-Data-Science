@@ -138,6 +138,7 @@ class StudyBubbleService : Service() {
                 breakPulsePhase = false
                 resetFocusGraceTracking()
                 updatePomodoroBubbleVisuals()
+                PomodoroNotificationManager.cancel(this@StudyBubbleService)
                 restartShieldPoller()
                 if (
                     wasBreak &&
@@ -669,6 +670,7 @@ class StudyBubbleService : Service() {
     }
 
     private fun commitNativePomodoroAction() {
+        val nextEndTimeMs = if (pomodoroRunning) pomodoroEndTimeMs else null
         savePomodoroState(
             context = this,
             isActive = pomodoroActive,
@@ -676,8 +678,17 @@ class StudyBubbleService : Service() {
             isBreak = pomodoroIsBreak,
             remainingSeconds = pomodoroRemainingSec,
             totalSeconds = pomodoroTotalSec,
-            endTimeMs = if (pomodoroRunning) pomodoroEndTimeMs else null,
+            endTimeMs = nextEndTimeMs,
             markPendingSync = true,
+        )
+        PomodoroNotificationManager.updateFromState(
+            context = this,
+            isActive = pomodoroActive,
+            isRunning = pomodoroRunning,
+            isBreak = pomodoroIsBreak,
+            remainingSeconds = pomodoroRemainingSec,
+            totalSeconds = pomodoroTotalSec,
+            endTimeMs = nextEndTimeMs,
         )
         restartPomodoroTicker()
         restartShieldPoller()
@@ -2366,6 +2377,7 @@ class StudyBubbleService : Service() {
             array.put(obj)
         }
         saveDueCardsJson(this, array.toString())
+        OwliFlashcardWidgetProvider.refreshAllWidgets(this)
     }
 
     private fun checkDoomscrollShield() {
@@ -2831,8 +2843,9 @@ class StudyBubbleService : Service() {
         private const val DEFAULT_QUIZ_NUDGE_MESSAGE =
             "You've been scrolling — knock out 3 quick cards?"
 
-        private const val PREFS_NAME = "owli_study_bubble_prefs"
-        private const val KEY_DUE_CARDS_JSON = "due_cards_json"
+        const val PREFS_NAME = "owli_study_bubble_prefs"
+        const val KEY_DUE_CARDS_JSON = "due_cards_json"
+        const val KEY_STREAK_DAYS = "streak_days"
         private const val KEY_PENDING_RATINGS_JSON = "pending_ratings_json"
         private const val KEY_SHIELD_ENABLED = "shield_enabled"
         private const val KEY_SHIELD_PACKAGES = "shield_packages"
@@ -2891,11 +2904,66 @@ class StudyBubbleService : Service() {
             return mode == AppOpsManager.MODE_ALLOWED
         }
 
+        data class PomodoroSnapshot(
+            val isActive: Boolean,
+            val isRunning: Boolean,
+            val isBreak: Boolean,
+            val remainingSeconds: Int,
+            val totalSeconds: Int,
+            val endTimeMs: Long?,
+        )
+
         fun saveDueCardsJson(context: Context, cardsJson: String) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_DUE_CARDS_JSON, cardsJson)
                 .apply()
+        }
+
+        fun readDueCardsJson(context: Context): String {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_DUE_CARDS_JSON, "[]") ?: "[]"
+        }
+
+        fun saveStreakDays(context: Context, streakDays: Int) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_STREAK_DAYS, streakDays.coerceAtLeast(0))
+                .apply()
+        }
+
+        fun readStreakDays(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_STREAK_DAYS, 0)
+                .coerceAtLeast(0)
+        }
+
+        @Synchronized
+        fun readPomodoroSnapshot(context: Context): PomodoroSnapshot {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val isActive = prefs.getBoolean(KEY_POMODORO_ACTIVE, false)
+            val isRunning = prefs.getBoolean(KEY_POMODORO_RUNNING, false)
+            val isBreak = prefs.getBoolean(KEY_POMODORO_IS_BREAK, false)
+            val remainingSeconds = prefs.getInt(KEY_POMODORO_REMAINING_SEC, 0).coerceAtLeast(0)
+            val totalSeconds = prefs.getInt(KEY_POMODORO_TOTAL_SEC, 0).coerceAtLeast(0)
+            val storedEndTimeMs = prefs.getLong(KEY_POMODORO_END_TIME_MS, 0L)
+            return PomodoroSnapshot(
+                isActive = isActive,
+                isRunning = isRunning,
+                isBreak = isBreak,
+                remainingSeconds = remainingSeconds,
+                totalSeconds = totalSeconds,
+                endTimeMs = if (isRunning && storedEndTimeMs > 0L) storedEndTimeMs else null,
+            )
+        }
+
+        fun refreshPomodoroFromExternalAction() {
+            val instance = activeInstance ?: return
+            instance.mainHandler.post {
+                instance.reloadStateFromPrefs()
+                instance.restartPomodoroTicker()
+                instance.restartShieldPoller()
+            }
         }
 
         fun saveShieldConfig(
