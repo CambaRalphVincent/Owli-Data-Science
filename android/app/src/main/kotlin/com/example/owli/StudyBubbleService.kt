@@ -139,6 +139,10 @@ class StudyBubbleService : Service() {
                 resetFocusGraceTracking()
                 updatePomodoroBubbleVisuals()
                 PomodoroNotificationManager.cancel(this@StudyBubbleService)
+                OwliSoundManager.play(
+                    this@StudyBubbleService,
+                    OwliSoundManager.SOUND_POMODORO_DONE,
+                )
                 restartShieldPoller()
                 if (
                     wasBreak &&
@@ -708,7 +712,7 @@ class StudyBubbleService : Service() {
         if (foregroundPackage !in watchedPackages) return
 
         revealBubble(animate = true)
-        showSpeechBubble(BREAK_OVER_SPEECH_NUDGE_MESSAGE)
+        showSpeechBubble(BREAK_OVER_SPEECH_NUDGE_MESSAGE, playPopSound = false)
     }
 
     private fun ensureBubbleVisible() {
@@ -993,7 +997,7 @@ class StudyBubbleService : Service() {
     // Cosmic Speech-Bubble Tooltip Nudge (anchored to the Owli bubble)
     // -------------------------------------------------------------------------
 
-    private fun showSpeechBubble(message: String) {
+    private fun showSpeechBubble(message: String, playPopSound: Boolean = true) {
         removeSpeechBubble(clearPreviewIfIdle = false)
         val anchor = bubbleParams ?: return
         val metrics = resources.displayMetrics
@@ -1155,6 +1159,9 @@ class StudyBubbleService : Service() {
         speechBubbleView = container
         try {
             windowManager.addView(container, params)
+            if (playPopSound) {
+                OwliSoundManager.play(this, OwliSoundManager.SOUND_POP)
+            }
             container.animate()
                 .alpha(1f)
                 .scaleX(1f)
@@ -2200,6 +2207,7 @@ class StudyBubbleService : Service() {
 
     private fun animateFlipCard() {
         if (isFlipping || isSwipingOut || isAnimatingOverlay) return
+        OwliSoundManager.play(this, OwliSoundManager.SOUND_FLIP)
         val face = quizCardFaceView
         if (face == null) {
             isCardFlipped = !isCardFlipped
@@ -2332,6 +2340,9 @@ class StudyBubbleService : Service() {
         result: String,
         animateNextCardIn: Boolean = false,
     ) {
+        if (result == "gotIt") {
+            OwliSoundManager.play(this, OwliSoundManager.SOUND_GOT_IT)
+        }
         appendPendingRating(this, card.deckId, card.cardId, result)
         ratingListener?.invoke(card.deckId, card.cardId, result)
 

@@ -27,6 +27,7 @@ import '../../features/home/presentation/screens/global_search_screen.dart';
 import '../../features/notes/data/notes_repository.dart';
 import '../../features/notes/domain/models/note_item.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
+import '../services/owli_sound_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/cosmic_background.dart';
@@ -125,6 +126,7 @@ class _AppShellState extends State<AppShell>
     StudyBubbleService.instance.initialize(
       onRatingsUpdated: _flushOverlayRatings,
     );
+    unawaited(OwliSoundService.instance.loadPreference());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkInitialProcessText();
       _flushOverlayRatings();

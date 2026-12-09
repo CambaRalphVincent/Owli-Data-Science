@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/services/owli_sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/cosmic_widgets.dart';
@@ -250,6 +251,7 @@ class _StudySessionScreenState extends State<StudySessionScreen>
       session.toggleAnswer();
     });
     _flipReactionController.forward(from: 0.0);
+    unawaited(OwliSoundService.instance.playFlip());
   }
 
   void _rateCard(String cardId, StudyResult result) {
@@ -269,7 +271,10 @@ class _StudySessionScreenState extends State<StudySessionScreen>
     _scrollToTop();
 
     if (session.isCompleted) {
+      unawaited(OwliSoundService.instance.playDeckComplete());
       unawaited(_saveCompletedSession());
+    } else if (result == StudyResult.gotIt) {
+      unawaited(OwliSoundService.instance.playGotIt());
     }
   }
 

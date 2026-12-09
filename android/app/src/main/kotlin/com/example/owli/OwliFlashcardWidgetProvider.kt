@@ -78,6 +78,7 @@ class OwliFlashcardWidgetProvider : AppWidgetProvider() {
                 if (cards.isNotEmpty()) {
                     val currentlyFlipped = prefs.getBoolean(flippedKey(appWidgetId), false)
                     prefs.edit().putBoolean(flippedKey(appWidgetId), !currentlyFlipped).apply()
+                    OwliSoundManager.play(appContext, OwliSoundManager.SOUND_FLIP)
                 }
                 val manager = AppWidgetManager.getInstance(appContext)
                 updateSingleWidget(appContext, manager, appWidgetId)
@@ -115,6 +116,9 @@ class OwliFlashcardWidgetProvider : AppWidgetProvider() {
                 val safeIndex = ((currentIndex % cards.size) + cards.size) % cards.size
                 val ratedCard = cards.removeAt(safeIndex)
                 val ratingResult = if (action == ACTION_RATE_GOT_IT) "gotIt" else "stillLearning"
+                if (action == ACTION_RATE_GOT_IT) {
+                    OwliSoundManager.play(appContext, OwliSoundManager.SOUND_GOT_IT)
+                }
 
                 if (ratedCard.deckId.isNotBlank() && ratedCard.cardId.isNotBlank()) {
                     StudyBubbleService.appendPendingRating(

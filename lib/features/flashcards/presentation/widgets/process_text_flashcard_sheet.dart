@@ -1,5 +1,8 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
 
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/services/owli_sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -252,6 +255,8 @@ class _ProcessTextFlashcardSheetState extends State<ProcessTextFlashcardSheet> {
         front: front,
         back: back,
       );
+
+      unawaited(OwliSoundService.instance.playPop());
 
       if (!mounted) return;
       Navigator.of(context).pop<ProcessTextCaptureResult>(

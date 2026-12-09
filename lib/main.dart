@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/accessibility/accessibility_preferences.dart';
 import 'core/router/app_router.dart';
+import 'core/services/owli_sound_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/cosmic_splash_overlay.dart';
 import 'features/flashcards/data/services/study_reminder_service.dart';
@@ -36,6 +37,7 @@ Future<void> main() async {
   );
   await StudyReminderService.instance.initialize();
   await AccessibilityPreferences.instance.load();
+  await OwliSoundService.instance.loadPreference();
 
   runApp(const ProviderScope(child: MyApp()));
 }

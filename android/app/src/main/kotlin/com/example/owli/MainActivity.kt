@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private val pdfExecutor = Executors.newSingleThreadExecutor()
     private var processTextChannel: MethodChannel? = null
     private var studyBubbleChannel: MethodChannel? = null
+    private var soundChannel: MethodChannel? = null
     private var pendingProcessText: String? = null
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var pendingPostPomodoroAfterPermission: Boolean = false
@@ -61,6 +62,8 @@ class MainActivity : FlutterActivity() {
         pendingPostPomodoroAfterPermission = false
         studyBubbleChannel?.setMethodCallHandler(null)
         studyBubbleChannel = null
+        soundChannel?.setMethodCallHandler(null)
+        soundChannel = null
         super.onDestroy()
     }
 
@@ -326,6 +329,32 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        soundChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SOUND_CHANNEL,
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> {
+                        val sound = call.argument<String>("sound")
+                        if (!sound.isNullOrBlank()) {
+                            OwliSoundManager.play(this@MainActivity, sound)
+                        }
+                        result.success(true)
+                    }
+                    "setEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        OwliSoundManager.setEnabled(this@MainActivity, enabled)
+                        result.success(true)
+                    }
+                    "isEnabled" -> {
+                        result.success(OwliSoundManager.isEnabled(this@MainActivity))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
         StudyBubbleService.ratingListener = { _, _, _ ->
             runOnUiThread {
                 studyBubbleChannel?.invokeMethod("onRatingsUpdated", null)
@@ -457,6 +486,7 @@ class MainActivity : FlutterActivity() {
         private const val MAX_BITMAP_SIDE = 1800f
         private const val PROCESS_TEXT_CHANNEL = "com.example.owli/process_text"
         private const val STUDY_BUBBLE_CHANNEL = "com.example.owli/study_bubble"
+        private const val SOUND_CHANNEL = "com.example.owli/sound"
         private const val MAX_PROCESS_TEXT_LENGTH = 8000
         private const val REQUEST_CODE_POST_NOTIFICATIONS = 4215
     }

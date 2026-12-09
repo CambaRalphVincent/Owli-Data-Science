@@ -1,8 +1,11 @@
-﻿import 'package:firebase_auth/firebase_auth.dart';
+﻿import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/accessibility/accessibility_preferences.dart';
+import '../../../../core/services/owli_sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -712,9 +715,11 @@ class _AccountScreenState extends State<AccountScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
-          children: <Widget>[
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
@@ -847,6 +852,18 @@ class _AccountScreenState extends State<AccountScreen> {
                 value: 'Connected to Firebase',
               ),
             ),
+            const SizedBox(height: 10),
+            CosmicEntrance(
+              index: 4,
+              child: _SoundEffectsToggleCard(
+                onToggle: (bool enabled) async {
+                  await OwliSoundService.instance.setEnabled(enabled);
+                  if (enabled) {
+                    unawaited(OwliSoundService.instance.playPop());
+                  }
+                },
+              ),
+            ),
             const SizedBox(height: 14),
             OutlinedButton.icon(
               key: const ValueKey('account_accessibility_button'),
@@ -941,6 +958,7 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ],
           ],
+          ),
         ),
       ),
     );
@@ -998,6 +1016,68 @@ class _AppInfoCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SoundEffectsToggleCard extends StatelessWidget {
+  const _SoundEffectsToggleCard({required this.onToggle});
+
+  final Future<void> Function(bool enabled) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: OwliSoundService.instance.enabled,
+      builder: (BuildContext context, bool isEnabled, Widget? child) {
+        return CosmicCard(
+          showBackPlate: false,
+          borderRadius: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          onTap: () => unawaited(onToggle(!isEnabled)),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: AppColors.softLavender,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isEnabled
+                      ? Icons.volume_up_rounded
+                      : Icons.volume_off_rounded,
+                  color: AppColors.cosmicViolet,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Sound Effects', style: AppTypography.cardTitle()),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Soft chimes & haptics (auto-mutes on silent)',
+                      style: AppTypography.caption(),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch.adaptive(
+                key: const ValueKey('account_sound_effects_switch'),
+                value: isEnabled,
+                activeThumbColor: AppColors.cosmicViolet,
+                activeTrackColor: AppColors.softLavender,
+                onChanged: (bool next) => unawaited(onToggle(next)),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

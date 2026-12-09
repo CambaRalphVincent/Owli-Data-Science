@@ -2,6 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/services/owli_sound_service.dart';
 import '../../data/services/study_bubble_service.dart';
 import '../repositories/study_repository.dart';
 
@@ -303,6 +304,7 @@ class PomodoroTimerController extends ChangeNotifier {
     _remainingSeconds = totalSeconds;
     _lastCompletedWasFocus = wasFocus;
     _completionVersion++;
+    unawaited(OwliSoundService.instance.playPomodoroDone());
     _syncPomodoroToBubble();
     notifyListeners();
   }
