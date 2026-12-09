@@ -289,18 +289,10 @@ Meet the team behind Owli!
 
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:6D28D9,50:8B5CF6,100:C4B5FD&height=180&section=footer&animation=twinkling" width="100%" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:6D28D9,50:8B5CF6,100:C4B5FD&height=220&section=footer&text=✦%20OWLI%20✦&fontSize=55&fontColor=FFFFFF&fontAlignY=40&desc=Study%20smarter.%20Stay%20focused.%20Learn%20better.&descAlignY=60&descSize=16&animation=twinkling" width="100%" />
 
-### ✦ 🦉 OWLI ✦
-
-**Study smarter. Stay focused. Learn better.**
-
-★　˚　✧　⋆｡˚　✦　˚｡⋆　✧　˚　★
-
-Made with 💜 by the Owli Development Team.
+<sub>Made with 💜 by the Owli Development Team.</sub>
 
 <sub>© 2026 Owli. All rights reserved.</sub>
-
-</div>
 
 </div>
