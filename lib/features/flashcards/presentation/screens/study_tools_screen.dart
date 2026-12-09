@@ -18,6 +18,10 @@ import 'study_calendar_screen.dart';
 import 'study_groups_screen.dart';
 import 'study_insights_screen.dart';
 
+/// Cosmic Purple Study Tools hub featuring the Pomodoro Focus/Break timer
+/// (clean white card framing a dark-space Galaxy circular orb dial & gradient
+/// progress ring), study streak stats, weekly goals, achievements, and the
+/// [StudyBubbleScreen] & Doomscroll Shield launcher.
 class StudyToolsScreen extends StatefulWidget {
   const StudyToolsScreen({super.key, required this.repository});
 

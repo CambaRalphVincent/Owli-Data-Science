@@ -8,8 +8,10 @@ import '../../data/services/study_bubble_service.dart';
 import '../../domain/repositories/study_repository.dart';
 import '../widgets/watched_app_brand_icon.dart';
 
-/// Cosmic Purple control center for Android's Floating Owli Study Bubble and
-/// Doomscroll Shield.
+/// Cosmic Purple control center for Android's Floating Owli Study Bubble,
+/// permissions checklist (Overlay, Usage Access, Notifications), and 3-state
+/// Doomscroll Shield (`Focus`, `Break`, `Idle`) with crisp vector
+/// [WatchedAppBrandIcon] app filter chips.
 class StudyBubbleScreen extends StatefulWidget {
   const StudyBubbleScreen({
     super.key,

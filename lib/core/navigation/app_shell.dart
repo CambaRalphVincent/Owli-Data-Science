@@ -35,6 +35,13 @@ import '../widgets/cosmic_motion.dart';
 import '../widgets/cosmic_snackbar.dart';
 import 'quick_actions_sheet.dart';
 
+/// Root 4-tab Cosmic Purple navigation shell (`Home`, `Notes`, `Study`,
+/// `Account`) shared by the authenticated release router and [ShellPreviewApp].
+///
+/// Wires lifecycle reconciliation for the persistent [PomodoroTimerController]
+/// mini-timer bar, [StudyBubbleService] overlay card ratings & Pomodoro quick
+/// actions, [ProcessTextCaptureService] highlight imports, and
+/// [OwliSoundService] audio preferences.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,

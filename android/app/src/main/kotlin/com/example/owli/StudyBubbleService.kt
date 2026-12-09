@@ -55,6 +55,20 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.min
 
+/**
+ * Foreground Android overlay service rendering Owli's floating Cosmic Study
+ * Bubble, live Pomodoro ring, and 3-state Doomscroll Shield.
+ *
+ * - **Floating Orb & Pomodoro Ring (`PomodoroRingView`):** Displays an
+ *   edge-snapping `64dp` mascot orb with a live Focus/Break countdown ring and
+ *   pill synced from Flutter transitions and [PomodoroNotificationReceiver].
+ * - **Quick Quiz Overlay:** Expands into a Cosmic flashcard sheet supporting
+ *   tap-to-flip, swipe left/right ratings, SRS queueing back to Flutter, and
+ *   an inline Pomodoro Pause/Resume/Reset footer.
+ * - **3-State Doomscroll Shield:** Adapts behavior across `Focus` (immediate
+ *   re-study nudges), `Break` (pauses nudges and gently notifies when Break
+ *   ends), and `Idle` (time-based scroll threshold monitoring).
+ */
 class StudyBubbleService : Service() {
 
     private data class CachedFlashcard(
@@ -1202,7 +1216,7 @@ class StudyBubbleService : Service() {
     private fun toggleQuizOverlay() {
         if (isAnimatingOverlay) return
         if (quizOverlayView != null) {
-            dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+            dismissQuizOverlayAnimated()
         } else {
             reloadStateFromPrefs()
             isCardFlipped = false
@@ -1287,7 +1301,7 @@ class StudyBubbleService : Service() {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                     activeNudgeBanner = null
-                    dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+                    dismissQuizOverlayAnimated()
                     return true
                 }
                 return super.dispatchKeyEvent(event)
@@ -1302,7 +1316,7 @@ class StudyBubbleService : Service() {
             alpha = 0f
             setOnClickListener {
                 activeNudgeBanner = null
-                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+                dismissQuizOverlayAnimated()
             }
         }
         overlayRoot.addView(
@@ -1452,12 +1466,12 @@ class StudyBubbleService : Service() {
         )
     }
 
-    private fun dismissQuizOverlayAnimated(clearPreviewIfIdle: Boolean) {
+    private fun dismissQuizOverlayAnimated() {
         if (isAnimatingOverlay) return
         val overlayRoot = quizOverlayView ?: return
         val shell = quizCardShellView
         if (shell == null) {
-            removeQuizOverlay(clearPreviewIfIdle)
+            removeQuizOverlay(clearPreviewIfIdle = true)
             return
         }
 
@@ -1560,7 +1574,7 @@ class StudyBubbleService : Service() {
                     }
                 }
                 isAnimatingOverlay = false
-                if (clearPreviewIfIdle && speechBubbleView == null && previewOverride && isAppInForeground) {
+                if (speechBubbleView == null && previewOverride && isAppInForeground) {
                     previewOverride = false
                     hideBubbleImmediately()
                 }
@@ -1695,7 +1709,7 @@ class StudyBubbleService : Service() {
             }
             setOnClickListener {
                 activeNudgeBanner = null
-                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+                dismissQuizOverlayAnimated()
             }
         }
         headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
@@ -1757,7 +1771,7 @@ class StudyBubbleService : Service() {
                 endColor = Color.parseColor("#6D28D9"),
             ) {
                 activeNudgeBanner = null
-                dismissQuizOverlayAnimated(clearPreviewIfIdle = true)
+                dismissQuizOverlayAnimated()
             }
             root.addView(
                 doneBtn,
@@ -1900,7 +1914,7 @@ class StudyBubbleService : Service() {
                 borderColor = Color.argb(145, 245, 176, 65),
             ) {
                 if (isFlipping || isSwipingOut || isAnimatingOverlay) return@makePillButton
-                recordCardRating(currentCard, "stillLearning", animateNextCardIn = true)
+                recordCardRating(currentCard, "stillLearning")
             }
             val gotItBtn = makePillButton(
                 label = "Got It",
@@ -1909,7 +1923,7 @@ class StudyBubbleService : Service() {
                 borderColor = null,
             ) {
                 if (isFlipping || isSwipingOut || isAnimatingOverlay) return@makePillButton
-                recordCardRating(currentCard, "gotIt", animateNextCardIn = true)
+                recordCardRating(currentCard, "gotIt")
             }
 
             actionsRow.addView(
@@ -2157,7 +2171,6 @@ class StudyBubbleService : Service() {
                                         recordCardRating(
                                             card = currentCard,
                                             result = if (swipedRight) "gotIt" else "stillLearning",
-                                            animateNextCardIn = true,
                                         )
                                     }
                                 }
@@ -2340,7 +2353,6 @@ class StudyBubbleService : Service() {
     private fun recordCardRating(
         card: CachedFlashcard,
         result: String,
-        animateNextCardIn: Boolean = false,
     ) {
         if (result == "gotIt") {
             OwliSoundManager.play(this, OwliSoundManager.SOUND_GOT_IT)
@@ -2361,20 +2373,18 @@ class StudyBubbleService : Service() {
         isSwipingOut = false
         renderQuizOverlay()
 
-        if (animateNextCardIn) {
-            val nextFace = quizCardFaceView
-            if (nextFace != null) {
-                nextFace.scaleX = 0.94f
-                nextFace.scaleY = 0.94f
-                nextFace.alpha = 0f
-                nextFace.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(160L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
-            }
+        val nextFace = quizCardFaceView
+        if (nextFace != null) {
+            nextFace.scaleX = 0.94f
+            nextFace.scaleY = 0.94f
+            nextFace.alpha = 0f
+            nextFace.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(160L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
         }
     }
 

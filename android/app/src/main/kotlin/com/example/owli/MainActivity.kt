@@ -23,6 +23,15 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
+/**
+ * Owli's Android entry point hosting Flutter and bridging native capabilities
+ * over `MethodChannel`:
+ * - `com.example.owli/process_text`: Android text-selection capture (`ACTION_PROCESS_TEXT`).
+ * - `com.example.owli/study_bubble`: Floating Study Bubble, 3-state Doomscroll
+ *   Shield, Pomodoro notification/overlay sync, and Home Screen widget updates.
+ * - `com.example.owli/sound`: Native [OwliSoundManager] (`SoundPool`) audio &
+ *   Sound & Haptics preference persistence.
+ */
 class MainActivity : FlutterActivity() {
     private val pdfExecutor = Executors.newSingleThreadExecutor()
     private var processTextChannel: MethodChannel? = null
