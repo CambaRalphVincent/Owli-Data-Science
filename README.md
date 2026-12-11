@@ -27,7 +27,7 @@ Refactoring had the lowest class average at 43.07%. But it was the sole lowest t
 | Member | Project responsibilities |
 | --- | --- |
 | **Calog, Chester King** | Analyze the datasets, create charts, and prepare the storyboard. |
-| **Camba, Ralph Vincent** | Analyze the datasets, create charts, and prepare the storyboard. |
+| **Camba, Ralph Vincent A.** | Analyze the datasets, create charts, and prepare the storyboard. |
 | **Crisostomo, Erix Steven L.** | Review the charts and give feedback on how the storyboard explains the findings. |
 | **Gonda, Paul Raimiel C.** | Review the charts and give feedback on how the storyboard explains the findings. |
 
