@@ -22,6 +22,15 @@ Refactoring had the lowest class average at 43.07%. But it was the sole lowest t
 
 [Open the After the Quiz notebook and its two charts](./Owli_After_the_Quiz.ipynb) · [FORGET-SE dataset and documentation](https://github.com/alyssa-sha/FORGET-SE)
 
+## Team and contributions
+
+| Member | Project responsibilities |
+| --- | --- |
+| **Calog, Chester King** | Analyze the datasets, create charts, and prepare the storyboard. |
+| **Camba, Ralph Vincent** | Analyze the datasets, create charts, and prepare the storyboard. |
+| **Crisostomo, Erix Steven L.** | Review the charts and give feedback on how the storyboard explains the findings. |
+| **Gonda, Paul Raimiel C.** | Review the charts and give feedback on how the storyboard explains the findings. |
+
 ## About this fork
 
 This repository is the Data Science team’s fork of the third-year Owli project. Both notebooks can be read directly on GitHub, including their saved charts. The original app documentation follows below.
