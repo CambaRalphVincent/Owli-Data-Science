@@ -31,6 +31,8 @@ Refactoring had the lowest class average at 43.07%. But it was the sole lowest t
 | **Crisostomo, Erix Steven L.** | Review the charts and give feedback on how the storyboard explains the findings. |
 | **Gonda, Paul Raimiel C.** | Review the charts and give feedback on how the storyboard explains the findings. |
 
+**Video Presentation:** [Watch the Data Science Presentation](https://drive.google.com/file/d/1kK7DK9scKh2gGnoS-0_UlXl2v27vqbPr/view?usp=sharing)
+
 ## About this fork
 
 This repository is the Data Science team’s fork of the third-year Owli project. Both notebooks can be read directly on GitHub, including their saved charts. The original app documentation follows below.
