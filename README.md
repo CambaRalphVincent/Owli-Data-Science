@@ -1,3 +1,36 @@
+# Back to Studying with Owli
+
+A student opens Instagram during a focus session, then returns with five minutes left to study. When should Owli remind them to come back? Once they return, which quiz topic should they review first?
+
+For our Fundamentals of Data Science project, we explored these two decisions using public datasets. Each notebook includes our method, charts, findings, and a proposal the Owli team can test.
+
+## 1. Doomscroll Shield — When should Owli send a reminder?
+
+We compared 30-, 60-, and 90-second timers against the same 1,449 Instagram visits from 23 people during one week. Of those visits, 864 (59.6%) lasted at least 30 seconds, 614 (42.4%) lasted at least 60 seconds, and 472 (32.6%) lasted at least 90 seconds.
+
+**What this means for Owli:** Waiting one minute would give 250 visits time to end before reaching the reminder threshold. We suggest testing the existing 30-second timer against a 60-second option and asking students whether the timing felt helpful. The logs measure time spent in Instagram. Whether a reminder helps someone return to studying is a question for that pilot.
+
+[Open the Doomscroll Shield notebook and its two charts](./Owli_Doomscroll_Shield.ipynb) · [GESIS Android app logging data and methods](https://methodshub.gesis.org/library/tutorials/How-to-work-with-Android-App-Logging-Data/1/)
+
+## 2. After the Quiz — What should I review first?
+
+We analyzed 10,873 quiz responses from 186 software engineering learners. To compare all ten topics fairly, we used the 179 learners who had a score in every topic.
+
+Refactoring had the lowest class average at 43.07%. But it was the sole lowest topic for only 39 learners. Another 52 tied there, and 88 (49.2%) scored lower in a different topic.
+
+**What this means for Owli:** If Owli suggested Refactoring to everyone, nearly half of these learners would have another topic where they earned less credit. We suggest showing each student their own topic scores, letting them reopen missed questions, and offering a choice when topics tie for lowest.
+
+[Open the After the Quiz notebook and its two charts](./Owli_After_the_Quiz.ipynb) · [FORGET-SE dataset and documentation](https://github.com/alyssa-sha/FORGET-SE)
+
+## About this fork
+
+This repository is the Data Science team’s fork of the third-year Owli project. Both notebooks can be read directly on GitHub, including their saved charts. The original app documentation follows below.
+
+[Original Owli repository and development team](https://github.com/DreiLunar/Owli)
+
+---
+
+
 <div align="center">
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:6D28D9,50:8B5CF6,100:C4B5FD&height=260&section=header&text=✦%20OWLI%20✦&fontSize=85&fontColor=FFFFFF&fontAlignY=38&desc=★%20Your%20Smart%20Companion%20for%20Smarter%20Studying%20★&descAlignY=58&descSize=17&animation=twinkling" width="100%" />
